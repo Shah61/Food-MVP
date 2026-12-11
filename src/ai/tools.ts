@@ -1,0 +1,108 @@
+// Function declarations in Gemini's format (OpenAPI subset). These are the
+// only ways the model can affect the UI — the same set the mock agent emits.
+// Pass as: tools: [{ functionDeclarations: TOOL_DECLARATIONS }]
+
+const S = (description: string) => ({ type: 'STRING', description })
+const N = (description: string) => ({ type: 'INTEGER', description })
+
+const itemProps = {
+  productId: S('Product id from the menu catalogue, e.g. "spicy-chicken-mcdeluxe".'),
+  quantity: N('How many units. Default 1.'),
+  mode: { type: 'STRING', enum: ['alacarte', 'meal'], description: 'Ala carte or meal (adds side + drink).' },
+  size: { type: 'STRING', enum: ['M', 'L'], description: 'Meal size, or size of fries/drinks.' },
+  drinkId: S('Meal drink product id, only when mode is meal.'),
+  sideId: S('Meal side product id, only when mode is meal.'),
+  flavour: S('Flavour id when the product has flavours (e.g. "spicy").'),
+  modifiers: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Modifier ids such as "no-lettuce", "less-ice".' },
+  note: S('Free-text request for this item.'),
+  lineId: S('Optional id to give the new line so later calls can reference it.'),
+}
+
+const patchProps = {
+  mode: itemProps.mode,
+  size: itemProps.size,
+  drinkId: itemProps.drinkId,
+  sideId: itemProps.sideId,
+  flavour: itemProps.flavour,
+  addModifiers: { type: 'ARRAY', items: { type: 'STRING' } },
+  removeModifiers: { type: 'ARRAY', items: { type: 'STRING' } },
+  quantity: N('New quantity. 0 removes the line.'),
+  note: S('Replace the item note.'),
+}
+
+const choiceSchema = {
+  type: 'OBJECT',
+  properties: {
+    label: S('Short button label in the customer’s language.'),
+    tone: { type: 'STRING', enum: ['primary', 'neutral', 'danger'] },
+    say: S('Text sent as the customer’s message when tapped.'),
+    decline: { type: 'BOOLEAN', description: 'True for the "no thanks" option.' },
+  },
+  required: ['label'],
+}
+
+export const TOOL_DECLARATIONS = [
+  {
+    name: 'add_to_order',
+    description: 'Add an item to the customer’s current order. Call once per distinct configuration (split units that have different customisations).',
+    parameters: { type: 'OBJECT', properties: itemProps, required: ['productId'] },
+  },
+  {
+    name: 'update_order_item',
+    description: 'Change an existing order line. Use `units` to change only some units of a line (e.g. "make the second burger large" on a line with quantity 2 → units: 1).',
+    parameters: {
+      type: 'OBJECT',
+      properties: { lineId: S('Line id from the current order.'), units: N('Only change this many units.'), patch: { type: 'OBJECT', properties: patchProps } },
+      required: ['lineId', 'patch'],
+    },
+  },
+  {
+    name: 'remove_from_order',
+    description: 'Remove a line (or some units of it) from the current order.',
+    parameters: { type: 'OBJECT', properties: { lineId: S('Line id.'), quantity: N('Units to remove; omit for all.') }, required: ['lineId'] },
+  },
+  {
+    name: 'clear_order',
+    description: 'Empty the current (unsent) order. Only after the customer confirms.',
+    parameters: { type: 'OBJECT', properties: {} },
+  },
+  {
+    name: 'show_products',
+    description: 'Display product cards with photos, prices and Add buttons inside the conversation.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        productIds: { type: 'ARRAY', items: { type: 'STRING' } },
+        layout: { type: 'STRING', enum: ['carousel', 'grid', 'hero'] },
+        title: S('Optional small heading above the cards.'),
+      },
+      required: ['productIds'],
+    },
+  },
+  {
+    name: 'show_choices',
+    description: 'Show large tap-able answer buttons for a question you just asked (e.g. upsize? / cancel?).',
+    parameters: { type: 'OBJECT', properties: { options: { type: 'ARRAY', items: choiceSchema } }, required: ['options'] },
+  },
+  { name: 'show_order_review', description: 'Show the order summary with the Send to kitchen button.', parameters: { type: 'OBJECT', properties: {} } },
+  {
+    name: 'show_order_status',
+    description: 'Show the live status tracker for a submitted order.',
+    parameters: { type: 'OBJECT', properties: { orderId: S('Submitted order id.') } },
+  },
+  {
+    name: 'edit_submitted_order',
+    description: 'Load a submitted order that the kitchen has NOT started (status "new") so it can be modified. Call before update/remove calls on it.',
+    parameters: { type: 'OBJECT', properties: { orderId: S('Order id.') }, required: ['orderId'] },
+  },
+  {
+    name: 'cancel_submitted_order',
+    description: 'Cancel a submitted order. Only possible while status is "new", and only after the customer confirms.',
+    parameters: { type: 'OBJECT', properties: { orderId: S('Order id.') }, required: ['orderId'] },
+  },
+  {
+    name: 'call_staff',
+    description: 'Ask a human crew member to come to the table.',
+    parameters: { type: 'OBJECT', properties: { reason: S('Short reason for the crew.') } },
+  },
+] as const

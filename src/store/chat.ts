@@ -1,0 +1,390 @@
+import { create } from 'zustand'
+import { createJSONStorage, persist } from 'zustand/middleware'
+import { agent } from '@/ai/agent'
+import { say } from '@/ai/copy'
+import type { AgentContext, ChatMessage, ChoiceOption, OrderChange, ToolCall, UIBlock } from '@/ai/types'
+import type { Lang } from '@/data/types'
+import { RESTAURANT } from '@/data/menu'
+import { buzz, uid, sleep } from '@/lib/id'
+import { linesCount, linesTotal } from '@/lib/pricing'
+import { speak } from '@/lib/speech'
+import { orderService } from '@/services/localOrderService'
+import { OrderError, type Order, type OrderStatus, type StaffCall } from '@/services/orderTypes'
+import { translate } from '@/i18n/strings'
+import { editHasChanges, useCart } from './cart'
+import { ordersForSession, useOrders } from './orders'
+import { useSettings } from './settings'
+import { toast } from './toasts'
+
+interface ChatState {
+  sessionId: string
+  table: string
+  messages: ChatMessage[]
+  thinking: boolean
+  submitting: boolean
+  draft: string
+  lastStatuses: Record<string, OrderStatus>
+  ackedStaff: string[]
+  setTable: (t: string) => void
+  setDraft: (d: string) => void
+  send: (text: string, source?: ChatMessage['source']) => Promise<void>
+  choose: (messageId: string, optionId: string) => Promise<void>
+  submitOrder: () => Promise<void>
+  retry: (messageId: string) => Promise<void>
+  syncOrders: (orders: Order[], staff: StaffCall[]) => void
+  reset: () => void
+}
+
+const lang = () => useSettings.getState().lang
+
+function myOrders(): Order[] {
+  return ordersForSession(useOrders.getState().orders, useChat.getState().sessionId)
+}
+
+export function etaMinutes(order: Order) {
+  return RESTAURANT.baseEtaMinutes + Math.min(6, Math.floor(linesCount(order.lines) / 2))
+}
+
+function buildContext(): AgentContext {
+  const { messages, table } = useChat.getState()
+  const cart = useCart.getState()
+  const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant')
+  const choices = lastAssistant?.blocks.find((b): b is Extract<UIBlock, { type: 'choices' }> => b.type === 'choices')
+  return {
+    lang: lang(),
+    table,
+    cart: { lines: cart.lines, editingOrderId: cart.editingOrderId, total: linesTotal(cart.lines) },
+    orders: myOrders(),
+    history: messages.slice(-14),
+    pendingChoices: choices && !choices.selected ? choices.options : undefined,
+    now: Date.now(),
+  }
+}
+
+function push(msg: Omit<ChatMessage, 'id' | 'at'>): ChatMessage {
+  const m: ChatMessage = { id: uid('m_'), at: Date.now(), ...msg }
+  useChat.setState((s) => ({ messages: [...s.messages, m] }))
+  if (m.role === 'assistant' && m.text && useSettings.getState().speakReplies) speak(m.text, m.lang ?? lang())
+  return m
+}
+
+function patchMessage(id: string, fn: (m: ChatMessage) => ChatMessage): void {
+  useChat.setState((s) => ({ messages: s.messages.map((m) => (m.id === id ? fn(m) : m)) }))
+}
+
+/** Runs the agent's tool calls against the cart / order service. */
+async function execute(calls: ToolCall[], l: Lang): Promise<{ blocks: UIBlock[]; changes: OrderChange[]; notes: string[] }> {
+  const cart = useCart.getState()
+  const blocks: UIBlock[] = []
+  const changes: OrderChange[] = []
+  const notes: string[] = []
+
+  for (const c of calls) {
+    switch (c.name) {
+      case 'add_to_order':
+        changes.push(cart.add(c.args))
+        break
+      case 'update_order_item': {
+        const ch = cart.update(c.args.lineId, c.args.patch, c.args.units)
+        if (ch) changes.push(ch)
+        break
+      }
+      case 'remove_from_order': {
+        const ch = cart.remove(c.args.lineId, c.args.quantity)
+        if (ch) changes.push(ch)
+        break
+      }
+      case 'clear_order':
+        changes.push(...cart.clear())
+        if (useCart.getState().editingOrderId) useCart.getState().finishEdit()
+        break
+      case 'show_products':
+        blocks.push({ type: 'products', layout: c.args.layout ?? 'carousel', ...c.args })
+        break
+      case 'show_combos':
+        blocks.push({ type: 'combos', ...c.args })
+        break
+      case 'show_choices':
+        blocks.push({ type: 'choices', options: c.args.options })
+        break
+      case 'show_order_review':
+        blocks.push({ type: 'review' })
+        break
+      case 'show_order_status': {
+        const id = c.args.orderId ?? myOrders()[0]?.id
+        if (id) blocks.push({ type: 'tracker', orderId: id })
+        break
+      }
+      case 'edit_submitted_order': {
+        const o = useOrders.getState().orders.find((x) => x.id === c.args.orderId)
+        if (o?.status === 'new' && useCart.getState().editingOrderId !== o.id) useCart.getState().loadOrder(o)
+        break
+      }
+      case 'cancel_submitted_order': {
+        const o = useOrders.getState().orders.find((x) => x.id === c.args.orderId)
+        if (!o) break
+        try {
+          await orderService.cancel(o.id)
+          if (useCart.getState().editingOrderId === o.id) useCart.getState().finishEdit()
+          useChat.setState((s) => ({ lastStatuses: { ...s.lastStatuses, [o.id]: 'cancelled' } }))
+          notes.push(say(l, 'cancelled', o.number))
+          blocks.push({ type: 'tracker', orderId: o.id })
+        } catch (e) {
+          if (e instanceof OrderError && e.code === 'too_late') {
+            notes.push(say(l, 'cannotCancel', o.number))
+            blocks.push({ type: 'tracker', orderId: o.id })
+          } else throw e
+        }
+        break
+      }
+      case 'call_staff': {
+        const { table, sessionId } = useChat.getState()
+        const call = await orderService.callStaff(table, sessionId, c.args.reason)
+        blocks.push({ type: 'staff', callId: call.id })
+        notes.push(say(l, 'staffCalled'))
+        break
+      }
+      case 'submit_order':
+        // Submission is always a customer tap; ignore model attempts.
+        break
+      case 'select_option':
+        break
+    }
+  }
+  return { blocks, changes, notes }
+}
+
+function changesBlock(changes: OrderChange[]): UIBlock[] {
+  if (!changes.length) return []
+  const { lines, editingOrderId } = useCart.getState()
+  return [{ type: 'changes', changes, total: linesTotal(lines), count: linesCount(lines), editingOrderId }]
+}
+
+let lastDetected: Lang | null = null
+
+async function respondTo(text: string): Promise<void> {
+  useChat.setState({ thinking: true })
+  const ctx = buildContext()
+  try {
+    const reply = await agent.respond({ text }, ctx)
+
+    // Follow the customer's language on screen too — but don't flip the whole
+    // interface on every message of a Manglish conversation: the reply always
+    // matches the message, while the screen switches on the first message, on a
+    // change of script (中文 / தமிழ்), or after two messages in the new language.
+    const current = useSettings.getState().lang
+    const previous = lastDetected
+    lastDetected = reply.lang
+    if (reply.lang !== current) {
+      const firstMessage = ctx.history.filter((m) => m.role === 'user').length <= 1
+      const scriptChange = [reply.lang, current].some((l) => l === 'zh' || l === 'ta')
+      if (firstMessage || scriptChange || previous === reply.lang) {
+        useSettings.getState().setLang(reply.lang)
+        toast({ tone: 'info', text: translate(reply.lang, 'toast.lang') })
+      }
+    }
+
+    const select = reply.toolCalls.find((t) => t.name === 'select_option')
+    if (select && select.name === 'select_option') {
+      const last = [...useChat.getState().messages].reverse().find((m) => m.role === 'assistant')
+      useChat.setState({ thinking: false })
+      if (last) await runChoice(last.id, select.args.optionId, false)
+      return
+    }
+
+    const { blocks, changes, notes } = await execute(reply.toolCalls, reply.lang)
+    const textOut = [reply.text, ...notes.filter((n) => !reply.text.includes(n))].filter(Boolean).join(' ')
+    push({ role: 'assistant', text: textOut, lang: reply.lang, blocks: [...changesBlock(changes), ...blocks], suggestions: reply.suggestions })
+  } catch (err) {
+    console.error(err)
+    push({ role: 'assistant', text: say(ctx.lang, 'aiFailed'), lang: ctx.lang, blocks: [{ type: 'error', retryText: text }] })
+  } finally {
+    useChat.setState({ thinking: false })
+  }
+}
+
+async function runChoice(messageId: string, optionId: string, echo = true): Promise<void> {
+  const msg: ChatMessage | undefined = useChat.getState().messages.find((m: ChatMessage) => m.id === messageId)
+  const block = msg?.blocks.find((b): b is Extract<UIBlock, { type: 'choices' }> => b.type === 'choices')
+  const option: ChoiceOption | undefined = block?.options.find((o) => o.id === optionId)
+  if (!msg || !block || !option || block.selected) return
+
+  patchMessage(messageId, (m) => ({
+    ...m,
+    blocks: m.blocks.map((b) => (b.type === 'choices' ? { ...b, selected: optionId } : b)),
+  }))
+  if (echo) push({ role: 'user', text: option.label, blocks: [], source: 'tap' })
+
+  if (option.say) return respondTo(option.say)
+
+  const l = msg.lang ?? lang()
+  useChat.setState({ thinking: true })
+  await sleep(350)
+  try {
+    const { blocks, changes, notes } = await execute(option.actions ?? [], l)
+    const text = [option.reply, ...notes].filter(Boolean).join(' ')
+    push({ role: 'assistant', text, lang: l, blocks: [...changesBlock(changes), ...blocks] })
+  } catch (err) {
+    console.error(err)
+    push({ role: 'assistant', text: say(l, 'aiFailed'), lang: l, blocks: [{ type: 'error' }] })
+  } finally {
+    useChat.setState({ thinking: false })
+  }
+}
+
+const freshSession = () => ({
+  sessionId: uid('sess_'),
+  messages: [] as ChatMessage[],
+  thinking: false,
+  submitting: false,
+  draft: '',
+  lastStatuses: {} as Record<string, OrderStatus>,
+  ackedStaff: [] as string[],
+})
+
+export const useChat = create<ChatState>()(
+  persist(
+    (set, get) => ({
+      ...freshSession(),
+      table: '12',
+
+      setTable: (table) => set({ table }),
+      setDraft: (draft) => set({ draft }),
+
+      send: async (raw, source = 'text') => {
+        const text = raw.trim()
+        if (!text || get().thinking) return
+        push({ role: 'user', text, blocks: [], source })
+        set({ draft: '' })
+        await respondTo(text)
+      },
+
+      choose: (messageId, optionId) => runChoice(messageId, optionId, true),
+
+      submitOrder: async () => {
+        const cart = useCart.getState()
+        if (!cart.lines.length || get().submitting) return
+        const l = lang()
+        const { table, sessionId } = get()
+        set({ submitting: true })
+        try {
+          if (cart.editingOrderId) {
+            const orderId = cart.editingOrderId
+            if (!editHasChanges(cart.snapshot())) {
+              cart.finishEdit()
+              push({ role: 'assistant', text: say(l, 'keptOrder'), lang: l, blocks: [{ type: 'tracker', orderId }] })
+              return
+            }
+            try {
+              const o = await orderService.amend(orderId, cart.lines, cart.note)
+              useCart.getState().finishEdit()
+              markReviewsSubmitted(o.id)
+              toast({ tone: 'success', text: translate(l, 'toast.updated') })
+              push({ role: 'assistant', text: say(l, 'amendSent', o.number), lang: l, blocks: [{ type: 'tracker', orderId: o.id }] })
+            } catch (e) {
+              if (e instanceof OrderError && e.code === 'too_late') {
+                const o = useOrders.getState().orders.find((x) => x.id === orderId)
+                useCart.getState().finishEdit()
+                toast({ tone: 'warning', text: say(l, 'amendRejected', o?.number ?? '') })
+                push({ role: 'assistant', text: say(l, 'amendRejected', o?.number ?? ''), lang: l, blocks: [{ type: 'tracker', orderId }] })
+              } else throw e
+            }
+            return
+          }
+          const order = await orderService.submit({ table, sessionId, lines: cart.lines, note: cart.note, lang: l })
+          set((s) => ({ lastStatuses: { ...s.lastStatuses, [order.id]: 'new' } }))
+          useCart.getState().finishEdit()
+          markReviewsSubmitted(order.id)
+          toast({ tone: 'success', text: translate(l, 'toast.sent'), sub: order.number })
+          push({ role: 'assistant', text: say(l, 'sent', order.number, etaMinutes(order)), lang: l, blocks: [{ type: 'tracker', orderId: order.id }] })
+        } catch (e) {
+          console.error(e)
+          toast({ tone: 'error', text: translate(l, 'error.submit') })
+          push({ role: 'assistant', text: say(l, 'submitFailed'), lang: l, blocks: [{ type: 'error', retrySubmit: true }] })
+        } finally {
+          set({ submitting: false })
+        }
+      },
+
+      retry: async (messageId) => {
+        const msg = get().messages.find((m) => m.id === messageId)
+        const err = msg?.blocks.find((b): b is Extract<UIBlock, { type: 'error' }> => b.type === 'error')
+        if (!msg || !err) return
+        set((s) => ({ messages: s.messages.filter((m) => m.id !== messageId) }))
+        if (err.retrySubmit) return get().submitOrder()
+        if (err.retryText) return respondTo(err.retryText)
+      },
+
+      syncOrders: (orders, staff) => {
+        const { sessionId, lastStatuses, ackedStaff } = get()
+        const mine = orders.filter((o) => o.sessionId === sessionId)
+        const l = lang()
+        const next = { ...lastStatuses }
+        for (const o of mine) {
+          const prev = lastStatuses[o.id]
+          if (prev === o.status) continue
+          next[o.id] = o.status
+          if (!prev) continue
+          const text =
+            o.status === 'preparing' ? say(l, 'statusPreparing', o.number)
+            : o.status === 'ready' ? say(l, 'statusReady', o.number)
+            : o.status === 'completed' ? say(l, 'statusServed')
+            : o.status === 'cancelled' ? say(l, 'statusCancelled', o.number)
+            : null
+          if (!text) continue
+          push({ role: 'assistant', text, lang: l, blocks: [{ type: 'statusUpdate', orderId: o.id, status: o.status }] })
+          if (o.status === 'ready') {
+            toast({ tone: 'success', text: translate(l, 'status.ready'), sub: o.number, ttl: 5000 })
+            buzz([120, 60, 120])
+          }
+          // If the kitchen started while the customer was editing, the edit can't be sent.
+          const cart = useCart.getState()
+          if (o.status !== 'new' && cart.editingOrderId === o.id) {
+            cart.finishEdit()
+            push({ role: 'assistant', text: say(l, 'amendRejected', o.number), lang: l, blocks: [] })
+          }
+        }
+        const newAcks = staff.filter((c) => c.sessionId === sessionId && c.acknowledged && !ackedStaff.includes(c.id))
+        newAcks.forEach(() => push({ role: 'assistant', text: say(l, 'staffComing'), lang: l, blocks: [] }))
+        set({ lastStatuses: next, ackedStaff: [...ackedStaff, ...newAcks.map((c) => c.id)] })
+      },
+
+      reset: () => {
+        useCart.getState().finishEdit()
+        set({ ...freshSession() })
+      },
+    }),
+    {
+      name: 'mcd.chat.v1',
+      storage: createJSONStorage(() => sessionStorage),
+      partialize: (s) => ({
+        sessionId: s.sessionId,
+        table: s.table,
+        messages: s.messages,
+        lastStatuses: s.lastStatuses,
+        ackedStaff: s.ackedStaff,
+      }),
+    },
+  ),
+)
+
+function markReviewsSubmitted(orderId: string): void {
+  useChat.setState((s) => ({
+    messages: s.messages.map((m) =>
+      m.blocks.some((b) => b.type === 'review' && !b.submittedOrderId)
+        ? { ...m, blocks: m.blocks.map((b) => (b.type === 'review' && !b.submittedOrderId ? { ...b, submittedOrderId: orderId } : b)) }
+        : m,
+    ),
+  }))
+}
+
+/**
+ * Keep the conversation in sync with the kitchen (cross-tab). Started only by the
+ * customer screen: the kitchen and presenter views load this module too and share
+ * the tab's sessionStorage, so they must never write to the conversation.
+ */
+export function startOrderSync(): () => void {
+  const { orders, staffCalls } = useOrders.getState()
+  useChat.getState().syncOrders(orders, staffCalls)
+  return useOrders.subscribe((s) => useChat.getState().syncOrders(s.orders, s.staffCalls))
+}

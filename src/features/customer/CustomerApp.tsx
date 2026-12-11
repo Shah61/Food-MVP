@@ -1,0 +1,151 @@
+import { useEffect, useRef, useState } from 'react'
+import { useParams, useSearchParams } from 'react-router'
+import { AnimatePresence, motion } from 'motion/react'
+import { Clapperboard, Play, Square, X } from 'lucide-react'
+import { Toasts } from '@/components/ui/Toasts'
+import { applyDocumentSettings, useSettings } from '@/store/settings'
+import { startOrderSync, useChat } from '@/store/chat'
+import { useDemoBridge, restartTable } from '@/features/demo/bridge'
+import { runScenario, stopScenario, type Progress } from '@/features/demo/runner'
+import { SCENARIOS } from '@/features/demo/scenarios'
+import { cn } from '@/lib/cn'
+import { Header } from './Header'
+import { Welcome } from './Welcome'
+import { Conversation } from './Conversation'
+import { Dock } from './Dock'
+import { ReviewSheet } from './sheets/ReviewSheet'
+import { ItemSheet } from './sheets/ItemSheet'
+import { MenuSheet } from './sheets/MenuSheet'
+import { SettingsSheet } from './sheets/SettingsSheet'
+
+export function CustomerApp() {
+  const { tableId = '12' } = useParams()
+  const [params] = useSearchParams()
+  const embed = params.get('embed') === '1'
+  const demo = params.get('demo') === '1'
+  const lang = useSettings((s) => s.lang)
+  const textSize = useSettings((s) => s.textSize)
+  const hasMessages = useChat((s) => s.messages.length > 0)
+  const scroller = useRef<HTMLElement>(null)
+
+  useEffect(() => applyDocumentSettings(lang, textSize), [lang, textSize])
+  useEffect(() => {
+    if (useChat.getState().table !== tableId) useChat.getState().setTable(tableId)
+  }, [tableId])
+  useEffect(() => startOrderSync(), [])
+  useDemoBridge(embed)
+
+  return (
+    <div className="flex h-dvh justify-center bg-cream-2">
+      <div className="relative flex h-full w-full max-w-[560px] flex-col bg-cream min-[600px]:border-x min-[600px]:border-line">
+        {demo && !embed && <DemoScripts />}
+        <Header />
+        <main ref={scroller} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4" id="chat-scroller">
+          <AnimatePresence mode="wait" initial={false}>
+            {hasMessages ? (
+              <motion.div key="chat" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}>
+                <Conversation scroller={scroller} />
+              </motion.div>
+            ) : (
+              <motion.div key="welcome" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, y: -12 }} transition={{ duration: 0.25 }}>
+                <Welcome />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </main>
+        <Dock />
+      </div>
+      <ReviewSheet />
+      <ItemSheet />
+      <MenuSheet />
+      <SettingsSheet />
+      <Toasts />
+    </div>
+  )
+}
+
+/** Presenter helper on the standalone phone view (/table/12?demo=1). */
+function DemoScripts() {
+  const [open, setOpen] = useState(false)
+  const [progress, setProgress] = useState<Progress | null>(null)
+  const running = progress && !progress.done && !progress.stopped
+
+  return (
+    <div className="relative z-40 shrink-0">
+      <div className="flex h-10 items-center gap-2 bg-ink px-3.5 text-cream">
+        <Clapperboard className="size-4 text-gold" />
+        <span className="min-w-0 flex-1 truncate text-[0.78rem] font-semibold text-cream/75">
+          {running ? SCENARIOS.find((x) => x.id === progress.scenarioId)?.title : 'Presenter mode'}
+        </span>
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          className={cn(
+            'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-3 text-[0.75rem] font-bold',
+            running ? 'bg-gold text-ink' : 'bg-white/12 text-cream',
+          )}
+        >
+          {running ? `Step ${progress.step + 1}/${progress.total}` : 'Scripts'}
+        </button>
+      </div>
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, y: -8, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -8, scale: 0.98 }}
+            className="absolute inset-x-3 top-full z-[45] mt-2 rounded-[24px] bg-ink p-3 text-cream shadow-float"
+          >
+            <div className="mb-2 flex items-center justify-between px-1">
+              <p className="font-display text-[1.05rem] font-bold">Demo scripts</p>
+              <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="grid size-9 place-items-center rounded-full bg-white/10">
+                <X className="size-4" />
+              </button>
+            </div>
+            <div className="grid gap-1.5">
+              {SCENARIOS.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => {
+                    setOpen(false)
+                    void runScenario(s, setProgress)
+                  }}
+                  className="flex min-h-12 items-center gap-3 rounded-2xl bg-white/[0.06] px-3 text-left transition hover:bg-white/10"
+                >
+                  <span className="grid h-7 min-w-10 place-items-center rounded-lg bg-gold px-1.5 text-[0.72rem] font-bold text-ink">{s.flag}</span>
+                  <span className="flex-1 text-[0.95rem] font-semibold">{s.title}</span>
+                  <Play className="size-4 opacity-60" />
+                </button>
+              ))}
+            </div>
+            <div className="mt-2 flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  stopScenario()
+                  setProgress(null)
+                }}
+                className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-full bg-white/10 text-[0.88rem] font-semibold"
+              >
+                <Square className="size-3.5" /> Stop
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  restartTable()
+                  setProgress(null)
+                  setOpen(false)
+                }}
+                className="min-h-10 flex-1 rounded-full bg-white/10 text-[0.88rem] font-semibold"
+              >
+                New guest
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  )
+}

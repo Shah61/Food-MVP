@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+*.tsbuildinfo
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editor and OS
+.DS_Store
+.vscode/
+.idea/
+*.swp
+
+# AI assistant and tooling folders
+.claude/
+CLAUDE.md
+.cursor/
+.cursorrules
+.windsurf/
+.aider*
+.copilot/
+.continue/
+
+# Deploy tooling
+.vercel/
+.netlify/
