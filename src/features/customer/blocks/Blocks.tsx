@@ -270,7 +270,8 @@ function ReviewCard({ block }: { block: Extract<UIBlock, { type: 'review' }> }) 
   if (block.submittedOrderId) {
     return (
       <div className="inline-flex items-center gap-2 rounded-full bg-green-soft px-3.5 py-2 text-[0.92rem] font-semibold text-green">
-        <Check className="size-4" strokeWidth={3} /> {t('toast.sent')} · {order?.number}
+        <Check className="size-4" strokeWidth={3} /> {t('toast.sent')}
+        {order && <span className="font-mono">· {order.number}</span>}
       </div>
     )
   }

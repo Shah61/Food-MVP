@@ -88,6 +88,16 @@ Recommended next steps: stream replies; send voice audio straight to Gemini inst
 - Reduced-motion users get no fly-to-tray or pulse animations, and the home page hero shows a still frame.
 - Layouts are checked from 320px phones to 1920px displays, in both text sizes. The header, order bar and kitchen tickets use container queries, so they adapt to Large text as well as screen width.
 
+## Mobile and performance
+
+- An inline loading screen paints before any JavaScript arrives. Libraries ship as separate cached files, and the home page quietly fetches the demo and kitchen screens once idle.
+- The most-ordered food photos preload while the guest reads the welcome screen (skipped on data-saver). A photo that has loaded once never fades in again.
+- On iPhone the app follows the visible area, so the keyboard never pushes the header off screen, and the latest message stays in view when the keyboard opens. The header and notifications respect the notch.
+- Chat entrances and the typing dots run as CSS animations, which stay smooth while a reply is being drawn. Every button shrinks slightly when pressed.
+- Double-tap zoom is off, so quick taps on + stay taps (pinch-zoom still works). Long-pressing a photo or button doesn't pop up menus.
+- Notifications can be flicked away. The kitchen board redraws only when orders change; each timer ticks on its own.
+- Home-screen icons and a web app manifest are included, and the browser bar turns dark on the kitchen display.
+
 ## Known limits (MVP)
 
 - The mock agent understands the menu, quantities, sizes, meal/ala carte, drink and side swaps, common removals and extras, ordinals ("second burger"), budgets and recommendations. Truly open-ended requests need the real LLM.

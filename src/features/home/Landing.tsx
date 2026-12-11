@@ -21,6 +21,8 @@ import {
 import { FoodImage, Price } from '@/components/ui/primitives'
 import { getProduct } from '@/data/menu'
 import { cn } from '@/lib/cn'
+import { warmMenuImages } from '@/lib/images'
+import { loadDemo, loadKitchen, prefetchWhenIdle } from '@/routes'
 import { kitchenLine, linesTotal, unitPrice } from '@/lib/pricing'
 import { buildLine } from '@/store/cart'
 import { applyDocumentSettings } from '@/store/settings'
@@ -71,6 +73,11 @@ export function Landing() {
   useEffect(() => {
     applyDocumentSettings('en', 'normal')
     document.title = 'Order by Chat · Conversational ordering for restaurants'
+    // The two big buttons lead to the live demo and the kitchen: have them ready.
+    prefetchWhenIdle(loadDemo, loadKitchen)
+    warmMenuImages(10)
+    document.documentElement.classList.add('page-scroll')
+    return () => document.documentElement.classList.remove('page-scroll')
   }, [])
 
   return (
@@ -109,7 +116,7 @@ function Nav() {
     ['Developers', '#developers'],
   ]
   return (
-    <header className={cn('sticky top-0 z-40 border-b transition-colors duration-300', scrolled ? 'border-line bg-cream/95 backdrop-blur-sm' : 'border-transparent bg-cream')}>
+    <header className={cn('sticky top-0 z-40 border-b transition-colors duration-300', scrolled ? 'border-line bg-cream shadow-[0_6px_20px_-16px_rgb(39_37_31/0.5)]' : 'border-transparent bg-cream')}>
       <nav className={cn(shell, 'flex h-16 items-center gap-6')}>
         <a href="#top" className="shrink-0" aria-label="Order by Chat, home">
           <Wordmark />
@@ -144,34 +151,28 @@ function Hero() {
   return (
     <section id="top" className={cn(shell, 'grid items-center gap-x-10 gap-y-14 pb-20 pt-12 sm:pt-16 lg:grid-cols-[1fr_auto] lg:pb-28 lg:pt-20')}>
       <div className="max-w-[40rem]">
-        <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease }}>
+        <div className="animate-rise">
           <span className="inline-flex items-center gap-2 rounded-full border border-line bg-paper py-1 pl-1 pr-3.5 text-[0.82rem] font-semibold text-ink-2">
             <span className="rounded-full bg-gold px-2 py-0.5 text-[0.72rem] font-bold text-ink">New</span>
             Conversational ordering at the table
           </span>
-        </motion.div>
-        <motion.h1
-          initial={{ opacity: 0, y: 24 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8, ease, delay: 0.06 }}
-          className="mt-6 font-display text-[clamp(2.7rem,7.4vw,5.4rem)] font-bold leading-[0.95] tracking-[-0.035em]"
+        </div>
+        <h1
+          style={{ animationDelay: '60ms' }}
+          className="animate-rise mt-6 font-display text-[clamp(2.7rem,7.4vw,5.4rem)] font-bold leading-[0.95] tracking-[-0.035em]"
         >
           Order the way you’d tell a <span className="marker">waiter.</span>
-        </motion.h1>
-        <motion.p
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8, ease, delay: 0.14 }}
-          className="mt-7 max-w-[34rem] text-[1.15rem] leading-relaxed text-ink-2 sm:text-[1.22rem]"
+        </h1>
+        <p
+          style={{ animationDelay: '140ms' }}
+          className="animate-rise mt-7 max-w-[34rem] text-[1.15rem] leading-relaxed text-ink-2 sm:text-[1.22rem]"
         >
           Guests scan the table’s QR code and simply say what they want, in English, Bahasa Melayu, 中文 or தமிழ். An AI waiter shows the food, handles every change,
           and sends a clean ticket straight to the kitchen.
-        </motion.p>
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8, ease, delay: 0.22 }}
-          className="mt-9 flex flex-wrap items-center gap-3"
+        </p>
+        <div
+          style={{ animationDelay: '220ms' }}
+          className="animate-rise mt-9 flex flex-wrap items-center gap-3"
         >
           <Link
             to="/demo"
@@ -186,23 +187,21 @@ function Hero() {
           >
             <Smartphone className="size-5" /> Order as a guest
           </Link>
-        </motion.div>
-        <motion.ul
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.8, delay: 0.4 }}
-          className="mt-9 flex flex-wrap gap-x-6 gap-y-2 text-[0.92rem] font-semibold text-muted"
+        </div>
+        <ul
+          style={{ animationDelay: '360ms' }}
+          className="animate-rise mt-9 flex flex-wrap gap-x-6 gap-y-2 text-[0.92rem] font-semibold text-muted"
         >
           {['No app or sign-up', 'Voice or text', 'Tap-only friendly'].map((x) => (
             <li key={x} className="inline-flex items-center gap-1.5">
               <Check className="size-4 text-green" strokeWidth={3} /> {x}
             </li>
           ))}
-        </motion.ul>
+        </ul>
       </div>
-      <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.9, ease, delay: 0.2 }}>
+      <div className="animate-rise" style={{ animationDelay: '200ms' }}>
         <HeroStage />
-      </motion.div>
+      </div>
     </section>
   )
 }

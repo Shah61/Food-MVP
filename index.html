@@ -4,11 +4,48 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="theme-color" content="#F7F1E8" />
+    <meta name="description" content="Order at the table by simply saying what you want, in English, Bahasa Melayu, 中文 or தமிழ்." />
+    <meta name="color-scheme" content="light" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Order by Chat" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="preconnect" href="https://www.mcdonalds.com.my" />
+    <link rel="dns-prefetch" href="https://www.mcdonalds.com.my" />
     <title>Order by Chat · McDonald's Malaysia (Demo)</title>
+    <script>
+      // Paint the right background before any JS loads (the kitchen board is dark).
+      if (location.pathname.indexOf('/kitchen') === 0) {
+        document.documentElement.className = 'boot-dark'
+        document.querySelector('meta[name=theme-color]').setAttribute('content', '#12110E')
+      }
+    </script>
+    <style>
+      html, body { margin: 0; background: #f7f1e8; }
+      html.boot-dark, html.boot-dark body { background: #12110e; }
+      .boot { position: fixed; inset: 0; display: grid; place-items: center; }
+      .boot svg { width: 56px; height: 56px; color: #27251f; opacity: 0; animation: boot-in 0.5s 0.25s ease-out forwards, boot-bob 1.4s 0.75s ease-in-out infinite; }
+      html.boot-dark .boot svg { color: #f7f1e8; }
+      @keyframes boot-in { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: scale(1); } }
+      @keyframes boot-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+      @media (prefers-reduced-motion: reduce) { .boot svg { animation: boot-in 0.01s 0.25s forwards; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot" aria-hidden="true">
+        <svg viewBox="0 0 32 32">
+          <path d="M11 3h10a9 9 0 0 1 9 9v4a9 9 0 0 1-9 9H12.4L6 30v-6.1A9 9 0 0 1 2 16v-4a9 9 0 0 1 9-9Z" fill="currentColor" />
+          <path d="M10.2 19.2a5.8 5.8 0 0 1 11.6 0Z" fill="#FFBC0D" />
+          <rect x="8.6" y="19.6" width="14.8" height="1.9" rx="0.95" fill="#FFBC0D" />
+          <circle cx="16" cy="11.7" r="1.25" fill="#FFBC0D" />
+        </svg>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

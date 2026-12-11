@@ -19,7 +19,7 @@ export function Header() {
   const pill = 'inline-flex h-11 items-center gap-1.5 rounded-full border border-line bg-paper px-3 text-[0.9rem] font-bold text-ink shadow-card transition active:scale-95'
 
   return (
-    <header className="@container z-30 shrink-0 border-b border-line bg-cream">
+    <header className="@container z-30 shrink-0 border-b border-line bg-cream pt-[env(safe-area-inset-top)]">
       <div className="mx-auto flex h-[4.1rem] max-w-[560px] items-center gap-2.5 px-3.5 @max-[22rem]:gap-2 @max-[22rem]:px-3">
         <span className="grid size-11 shrink-0 place-items-center rounded-[14px] bg-red text-gold shadow-[0_6px_14px_-8px_rgb(218_41_28/0.9)] @max-[22rem]:hidden">
           <BrandMark className="size-7" />

@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { motion } from 'motion/react'
 import { Mic } from 'lucide-react'
 import type { ChatMessage } from '@/ai/types'
 import { WaiterAvatar } from '@/components/ui/primitives'
@@ -26,14 +25,9 @@ function RevealText({ text, animate }: { text: string; animate: boolean }) {
         /^\s+$/.test(tok) ? (
           tok
         ) : (
-          <motion.span
-            key={k}
-            initial={{ opacity: 0, filter: 'blur(4px)' }}
-            animate={{ opacity: 1, filter: 'blur(0px)' }}
-            transition={{ duration: 0.28, delay: Math.min(i++ * 0.028, 1.1) }}
-          >
+          <span key={k} className="animate-word-in" style={{ animationDelay: `${Math.min(i++ * 28, 1100)}ms` }}>
             {tok}
-          </motion.span>
+          </span>
         ),
       )}
     </>
@@ -42,7 +36,7 @@ function RevealText({ text, animate }: { text: string; animate: boolean }) {
 
 function UserMessage({ m }: { m: ChatMessage }) {
   return (
-    <motion.div initial={{ opacity: 0, y: 10, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} className="flex justify-end pl-10">
+    <div className={cn('flex justify-end pl-10', m.at > bootTime && 'animate-bubble-in')}>
       <div
         className={cn(
           'max-w-full rounded-[22px] rounded-br-md px-4 py-2.5 text-[1.05rem] leading-snug',
@@ -52,7 +46,7 @@ function UserMessage({ m }: { m: ChatMessage }) {
         {m.source === 'voice' && <Mic className="mb-0.5 mr-1.5 inline size-4 opacity-60" />}
         {m.text}
       </div>
-    </motion.div>
+    </div>
   )
 }
 
@@ -70,14 +64,13 @@ function AssistantMessage({ m, active }: { m: ChatMessage; active: boolean }) {
         </div>
       )}
       {m.blocks.map((b, i) => (
-        <motion.div
+        <div
           key={i}
-          initial={fresh ? { opacity: 0, y: 14 } : false}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: textDelay * 0.6 + i * 0.12, type: 'spring', damping: 26, stiffness: 260 }}
+          className={fresh ? 'animate-rise' : undefined}
+          style={fresh ? { animationDelay: `${Math.round((textDelay * 0.6 + i * 0.12) * 1000)}ms` } : undefined}
         >
           <BlockView block={b} message={m} active={active} />
-        </motion.div>
+        </div>
       ))}
     </div>
   )
@@ -86,22 +79,17 @@ function AssistantMessage({ m, active }: { m: ChatMessage; active: boolean }) {
 function Thinking() {
   const t = useT()
   return (
-    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="flex items-center gap-2.5" aria-live="polite">
+    <div className="flex animate-rise items-center gap-2.5" aria-live="polite">
       <WaiterAvatar />
       <div className="inline-flex items-center gap-2 rounded-full border border-line bg-paper px-4 py-2.5 shadow-card">
         <span className="flex gap-1" aria-hidden>
           {[0, 1, 2].map((i) => (
-            <motion.span
-              key={i}
-              className="size-2 rounded-full bg-red"
-              animate={{ y: [0, -5, 0], opacity: [0.4, 1, 0.4] }}
-              transition={{ duration: 0.9, repeat: Infinity, delay: i * 0.15 }}
-            />
+            <span key={i} className="size-2 animate-dot rounded-full bg-red" style={{ animationDelay: `${i * 150}ms` }} />
           ))}
         </span>
         <span className="text-[0.95rem] font-medium text-muted">{t('thinking')}</span>
       </div>
-    </motion.div>
+    </div>
   )
 }
 

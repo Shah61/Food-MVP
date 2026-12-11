@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { Check, ChefHat, Mic, Plus } from 'lucide-react'
 import { BrandMark, FoodImage, Price } from '@/components/ui/primitives'
@@ -70,13 +70,42 @@ function useScenes(): Scene[] {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
+type Counter = { get: () => number; set: (n: number) => void; subscribe: (l: () => void) => () => void }
+function createCounter(): Counter {
+  let value = 0
+  const listeners = new Set<() => void>()
+  return {
+    get: () => value,
+    set: (n) => {
+      value = n
+      listeners.forEach((l) => l())
+    },
+    subscribe: (l) => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+  }
+}
+
+function TypedLine({ text, typing, counter, placeholder }: { text: string; typing: boolean; counter: Counter; placeholder: string }) {
+  const n = useSyncExternalStore(counter.subscribe, counter.get)
+  const show = typing && n > 0
+  return (
+    <span className={cn('min-w-0 flex-1 truncate text-[0.74rem]', show ? 'text-ink' : 'text-faint')}>
+      {show ? [...text].slice(0, n).join('') : placeholder}
+    </span>
+  )
+}
+
 /** Self-playing hero: a guest orders on the phone, the ticket lands on the kitchen board. */
 export function HeroStage() {
   const scenes = useScenes()
   const reduce = useReducedMotion()
   const root = useRef<HTMLDivElement>(null)
   const visible = useRef(true)
-  const [state, setState] = useState({ scene: 0, step: reduce ? DONE : TYPE, typed: 0 })
+  const [state, setState] = useState({ scene: 0, step: reduce ? DONE : TYPE })
+  // Typed characters live outside React state: only the composer line redraws per keystroke.
+  const typed = useMemo(createCounter, [])
   const [tickets, setTickets] = useState<{ scene: number; at: number }[]>(reduce ? [{ scene: 0, at: Date.now() }] : [])
 
   useEffect(() => {
@@ -98,11 +127,12 @@ export function HeroStage() {
       for (let i = 0; alive; i = (i + 1) % scenes.length) {
         const s = scenes[i]
         const chars = [...s.user]
-        setState({ scene: i, step: TYPE, typed: 0 })
+        typed.set(0)
+        setState({ scene: i, step: TYPE })
         await wait(500)
         const per = Math.max(18, Math.min(42, 1500 / chars.length))
         for (let c = 1; c <= chars.length && alive; c++) {
-          setState({ scene: i, step: TYPE, typed: c })
+          typed.set(c)
           await sleep(per)
         }
         const steps: [number, number][] = [
@@ -115,7 +145,7 @@ export function HeroStage() {
         ]
         for (const [step, ms] of steps) {
           if (!alive) return
-          setState({ scene: i, step, typed: chars.length })
+          setState({ scene: i, step })
           if (step === DONE && s.number) setTickets((t) => [{ scene: i, at: Date.now() }, ...t].slice(0, 2))
           await wait(ms)
         }
@@ -124,7 +154,7 @@ export function HeroStage() {
     return () => {
       alive = false
     }
-  }, [scenes, reduce])
+  }, [scenes, reduce, typed])
 
   const s = scenes[state.scene]
   const t = (k: Parameters<typeof translate>[1]) => translate(s.lang, k)
@@ -220,9 +250,7 @@ export function HeroStage() {
                 )}
               </AnimatePresence>
               <div className="flex items-center gap-2 rounded-full border border-line bg-paper py-1 pl-3.5 pr-1">
-                <span className={cn('min-w-0 flex-1 truncate text-[0.74rem]', state.step === TYPE && state.typed ? 'text-ink' : 'text-faint')}>
-                  {state.step === TYPE && state.typed ? [...s.user].slice(0, state.typed).join('') : t('composer.placeholder')}
-                </span>
+                <TypedLine text={s.user} typing={state.step === TYPE} counter={typed} placeholder={t('composer.placeholder')} />
                 <span className="grid size-8 shrink-0 place-items-center rounded-full bg-red text-white">
                   <Mic className="size-3.5" />
                 </span>

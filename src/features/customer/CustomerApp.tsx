@@ -9,6 +9,8 @@ import { useDemoBridge, restartTable } from '@/features/demo/bridge'
 import { runScenario, stopScenario, type Progress } from '@/features/demo/runner'
 import { SCENARIOS } from '@/features/demo/scenarios'
 import { cn } from '@/lib/cn'
+import { warmMenuImages } from '@/lib/images'
+import { useAppViewport, useStickToBottom } from '@/lib/viewport'
 import { Header } from './Header'
 import { Welcome } from './Welcome'
 import { Conversation } from './Conversation'
@@ -33,10 +35,13 @@ export function CustomerApp() {
     if (useChat.getState().table !== tableId) useChat.getState().setTable(tableId)
   }, [tableId])
   useEffect(() => startOrderSync(), [])
+  useEffect(() => warmMenuImages(), [])
+  useAppViewport()
+  useStickToBottom(scroller)
   useDemoBridge(embed)
 
   return (
-    <div className="flex h-dvh justify-center bg-cream-2">
+    <div className="flex h-[var(--app-h,100dvh)] justify-center overflow-hidden bg-cream-2">
       <div className="relative flex h-full w-full max-w-[560px] flex-col bg-cream min-[600px]:border-x min-[600px]:border-line">
         {demo && !embed && <DemoScripts />}
         <Header />
@@ -47,7 +52,7 @@ export function CustomerApp() {
                 <Conversation scroller={scroller} />
               </motion.div>
             ) : (
-              <motion.div key="welcome" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, y: -12 }} transition={{ duration: 0.25 }}>
+              <motion.div key="welcome" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, y: -12, transition: { duration: 0.14 } }} transition={{ duration: 0.25 }}>
                 <Welcome />
               </motion.div>
             )}

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { Minus, Plus, Trash } from 'lucide-react'
 import { CATEGORIES, getProduct } from '@/data/menu'
 import { cn } from '@/lib/cn'
+import { loadedImages } from '@/lib/images'
 
 /** McDonald's-style arches mark (drawn, not the official logo file). */
 export function BrandMark({ className }: { className?: string }) {
@@ -48,7 +49,14 @@ export function FoodImage({
   imgRef?: (el: HTMLImageElement | null) => void
 }) {
   const p = getProduct(productId)
-  const [state, setState] = useState<'loading' | 'ok' | 'error'>('loading')
+  // Track status per photo URL, so a recycled component never shows the last item's state.
+  const [status, setStatus] = useState<{ src: string; state: 'loading' | 'ok' | 'error' }>(() => ({
+    src: p.image,
+    state: loadedImages.has(p.image) ? 'ok' : 'loading',
+  }))
+  const state = status.src === p.image ? status.state : loadedImages.has(p.image) ? 'ok' : 'loading'
+  // Already-seen photos appear at once; only a first load gets the soft fade-in.
+  const [instant] = useState(() => loadedImages.has(p.image))
   const emoji = CATEGORIES.find((c) => c.id === p.category)?.emoji ?? '🍽️'
   // `cn` doesn't merge conflicting utilities, so only add defaults the caller didn't set.
   const positioned = /(^|\s)(absolute|fixed|sticky)(\s|$)/.test(className ?? '')
@@ -65,10 +73,14 @@ export function FoodImage({
           decoding="async"
           referrerPolicy="no-referrer"
           draggable={false}
-          onLoad={() => setState('ok')}
-          onError={() => setState('error')}
+          onLoad={() => {
+            loadedImages.add(p.image)
+            if (state !== 'ok') setStatus({ src: p.image, state: 'ok' })
+          }}
+          onError={() => setStatus({ src: p.image, state: 'error' })}
           className={cn(
-            'food-img relative z-[1] h-full w-full transition-[opacity,transform] duration-500',
+            'food-img relative z-[1] h-full w-full',
+            !instant && 'transition-[opacity,transform] duration-500 ease-out',
             state === 'ok' ? 'scale-100 opacity-100' : 'scale-95 opacity-0',
             p.soldOut && 'grayscale',
             imgClassName,

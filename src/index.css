@@ -46,6 +46,28 @@
   --animate-pulse-ring: pulse-ring 1.6s var(--ease-out-quint) infinite;
   --animate-flash: flash 1.2s ease-in-out 3;
   --animate-bob: bob 1s ease-in-out infinite;
+  /* Chat entrances run in CSS so they stay smooth while the phone renders a reply. */
+  --animate-word-in: word-in 0.4s ease-out both;
+  --animate-rise: rise 0.55s var(--ease-out-quint) both;
+  --animate-bubble-in: bubble-in 0.38s var(--ease-out-quint) both;
+  --animate-dot: dot 0.9s ease-in-out infinite;
+}
+
+@keyframes word-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes bubble-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes dot {
+  0%, 100% { transform: translateY(0); opacity: 0.4; }
+  50% { transform: translateY(-5px); opacity: 1; }
 }
 
 @keyframes pulse-ring {
@@ -66,6 +88,8 @@ html {
   font-size: 17px;
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
+  /* No double-tap zoom (quick taps on + buttons stay taps); pinch-zoom still works. */
+  touch-action: manipulation;
 }
 html[data-text='large'] {
   font-size: 20px;
@@ -86,9 +110,44 @@ body {
   overscroll-behavior-y: none;
 }
 
+/* Scrolling pages (the home page) get the native bounce and smooth anchor jumps;
+   the full-screen apps keep pull-to-refresh off. */
+html.page-scroll body {
+  overscroll-behavior-y: auto;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html.page-scroll {
+    scroll-behavior: smooth;
+  }
+}
+
 @layer base {
   button {
     cursor: pointer;
+  }
+  /* Long-press on a button or photo shouldn't select text or pop the "Save image" menu. */
+  button,
+  [role='button'],
+  [role='tab'],
+  [role='radio'] {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  img {
+    -webkit-touch-callout: none;
+  }
+  /* Every button answers a press, like a real one. Buttons with their own
+     active: style keep it (utilities win over this base layer). */
+  button:not(:disabled),
+  [role='button'] {
+    transition-property: scale, color, background-color, border-color, box-shadow, opacity;
+    transition-duration: 160ms;
+    transition-timing-function: var(--ease-out-quint);
+  }
+  button:not(:disabled):active,
+  [role='button']:active {
+    scale: 0.97;
   }
   button:disabled {
     cursor: not-allowed;

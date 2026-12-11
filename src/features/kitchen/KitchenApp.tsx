@@ -8,6 +8,7 @@ import { PRODUCT_MAP, RESTAURANT, getProduct } from '@/data/menu'
 import { cn } from '@/lib/cn'
 import { sounds } from '@/lib/sound'
 import { clock, elapsed } from '@/lib/time'
+import { useClock } from '@/lib/clock'
 import { orderService } from '@/services/localOrderService'
 import type { Order, OrderStatus } from '@/services/orderTypes'
 import { useOrders } from '@/store/orders'
@@ -22,19 +23,21 @@ const COLUMNS: { id: Column; label: string; hint: string; dot: string }[] = [
   { id: 'ready', label: 'Ready', hint: 'Waiting for pickup / serving', dot: 'bg-green' },
 ]
 
-function useNow(ms = 1000) {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), ms)
-    return () => clearInterval(id)
-  }, [ms])
-  return now
-}
 
 function columnOf(o: Order): Column | null {
   if (o.status === 'cancelled') return o.cancelAcknowledged ? null : 'new'
   if (o.status === 'completed') return null
   return o.status
+}
+
+// Live time labels subscribe to the clock themselves, so the board (and every
+// ticket on it) only re-renders when orders actually change.
+function Since({ at }: { at: number }) {
+  const now = useClock()
+  return <>{elapsed(now - at)}</>
+}
+function WallClock() {
+  return <>{clock(useClock())}</>
 }
 
 /** Watches the order stream for arrivals, edits and cancellations → flash + chime. */
@@ -103,7 +106,6 @@ export function KitchenApp() {
   const embed = params.get('embed') === '1'
   const orders = useOrders((s) => s.orders)
   const staffCalls = useOrders((s) => s.staffCalls)
-  const now = useNow()
   const [soundOn, setSoundOn] = useState(false)
   const [tab, setTab] = useState<Column>('new')
   const [showDone, setShowDone] = useState(false)
@@ -169,13 +171,13 @@ export function KitchenApp() {
           ))}
           {oldest && (
             <span className="ml-1 hidden whitespace-nowrap text-[0.82rem] font-semibold text-white/55 xl:inline">
-              Oldest open <span className="font-mono text-white">{elapsed(now - oldest)}</span>
+              Oldest open <span className="font-mono text-white"><Since at={oldest} /></span>
             </span>
           )}
         </div>
 
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
-          <span className="mr-1 hidden whitespace-nowrap font-mono text-[1.15rem] font-bold tabular-nums text-white/85 lg:block">{clock(now)}</span>
+          <span className="mr-1 hidden whitespace-nowrap font-mono text-[1.15rem] font-bold tabular-nums text-white/85 lg:block"><WallClock /></span>
           <button
             type="button"
             onClick={() => {
@@ -254,7 +256,7 @@ export function KitchenApp() {
               <p className="flex-1 text-[1.05rem] font-bold">
                 Table {c.table} is asking for a staff member
                 {c.reason && <span className="font-medium text-white/80"> — {c.reason}</span>}
-                <span className="ml-2 font-mono text-[0.9rem] text-white/75">{elapsed(now - c.at)}</span>
+                <span className="ml-2 font-mono text-[0.9rem] text-white/75"><Since at={c.at} /></span>
               </p>
               <button
                 type="button"
@@ -306,7 +308,7 @@ export function KitchenApp() {
             <div className="grid min-h-0 flex-1 auto-rows-max grid-cols-[repeat(auto-fill,minmax(min(17rem,100%),1fr))] content-start items-start gap-3 overflow-y-auto px-3 pb-6 pt-1 md:px-3.5">
               <AnimatePresence initial={false} mode="popLayout">
                 {byColumn[c.id].map((o) => (
-                  <Ticket key={o.id} order={o} now={now} flash={!!flash[o.id] && now - flash[o.id] < 4000} />
+                  <Ticket key={o.id} order={o} flashAt={flash[o.id]} />
                 ))}
               </AnimatePresence>
               {byColumn[c.id].length === 0 && (

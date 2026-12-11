@@ -1,9 +1,11 @@
+import { memo, useEffect, useRef, type Ref } from 'react'
 import { motion } from 'motion/react'
 import { Ban, Check, ChefHat, CircleCheckBig, Languages, PencilLine, StickyNote, Undo2, UtensilsCrossed } from 'lucide-react'
 import { LANG_META } from '@/i18n/strings'
 import { cn } from '@/lib/cn'
 import { kitchenLine } from '@/lib/pricing'
 import { clock, elapsed } from '@/lib/time'
+import { useClock } from '@/lib/clock'
 import { orderService } from '@/services/localOrderService'
 import type { Order, OrderStatus } from '@/services/orderTypes'
 
@@ -45,18 +47,58 @@ const TONE_CLASS = {
 }
 const TONE_MARK = { remove: '✕', extra: '+', swap: '↻', info: '·' }
 
-export function Ticket({ order, now, flash }: { order: Order; now: number; flash?: boolean }) {
+/** The only part of a ticket that changes every second. */
+function TicketAge({ order }: { order: Order }) {
+  const now = useClock()
   const cancelled = order.status === 'cancelled'
-  const pending = order.amendments.filter((a) => !a.acknowledged)
   const ref = order.status === 'ready' ? (order.statusAt.ready ?? order.updatedAt) : order.createdAt
   const age = now - ref
   const tone = ageTone(now - order.createdAt)
+  return (
+    <div className="ml-auto text-right leading-none @max-[17rem]:ml-0 @max-[17rem]:flex @max-[17rem]:w-full @max-[17rem]:items-center @max-[17rem]:gap-2 @max-[17rem]:text-left">
+      {order.status === 'ready' ? (
+        <span className="rounded-md bg-green-soft px-2 py-1 font-mono text-[1.05rem] font-bold text-green tabular-nums">{elapsed(age)}</span>
+      ) : cancelled ? null : (
+        <span className={cn('rounded-md px-2 py-1 font-mono text-[1.15rem] font-bold tabular-nums transition-colors duration-500', AGE_CLASS[tone])}>{elapsed(age)}</span>
+      )}
+      <span className="mt-1.5 block text-[0.72rem] font-semibold text-muted @max-[17rem]:mt-0">
+        {order.status === 'ready' ? 'waiting since ' + clock(ref) : 'in ' + clock(order.createdAt)}
+      </span>
+    </div>
+  )
+}
+
+const FLASH_KEYFRAMES: Keyframe[] = [
+  { boxShadow: '0 0 0 0 rgb(255 188 13 / 0)' },
+  { boxShadow: '0 0 0 6px rgb(255 188 13 / 0.85)' },
+  { boxShadow: '0 0 0 0 rgb(255 188 13 / 0)' },
+]
+
+/**
+ * Memoised: a ticket re-renders only when its order changes, not on every clock tick.
+ * `flashAt` is when the ticket last changed (new, edited, cancelled); it pulses gold then.
+ */
+export const Ticket = memo(function Ticket({ order, flashAt, ref: outerRef }: { order: Order; flashAt?: number; ref?: Ref<HTMLElement> }) {
+  const cancelled = order.status === 'cancelled'
+  const pending = order.amendments.filter((a) => !a.acknowledged)
+  const self = useRef<HTMLElement | null>(null)
+  const setRef = (el: HTMLElement | null) => {
+    self.current = el
+    if (typeof outerRef === 'function') outerRef(el)
+    else if (outerRef) outerRef.current = el
+  }
+  useEffect(() => {
+    if (!flashAt || Date.now() - flashAt > 4000 || !self.current?.animate) return
+    const anim = self.current.animate(FLASH_KEYFRAMES, { duration: 1200, iterations: 3, easing: 'ease-in-out' })
+    return () => anim.cancel()
+  }, [flashAt])
   const next = NEXT[order.status]
   const prev = PREV[order.status]
   const allChecked = order.lines.length > 0 && order.lines.every((l) => order.checked.includes(l.id))
 
   return (
     <motion.article
+      ref={setRef}
       layout
       layoutId={order.id}
       initial={{ opacity: 0, y: -18, scale: 0.97 }}
@@ -65,7 +107,6 @@ export function Ticket({ order, now, flash }: { order: Order; now: number; flash
       transition={{ type: 'spring', damping: 30, stiffness: 320 }}
       className={cn(
         '@container relative overflow-hidden rounded-[18px] bg-ticket text-ink shadow-[0_10px_30px_-18px_rgb(0_0_0/0.9)]',
-        flash && 'animate-flash',
         cancelled && 'opacity-95',
       )}
       aria-label={`Order ${order.number}, table ${order.table}`}
@@ -82,16 +123,7 @@ export function Ticket({ order, now, flash }: { order: Order; now: number; flash
             <Languages className="size-3" /> {LANG_META[order.lang].short}
           </span>
         )}
-        <div className="ml-auto text-right leading-none @max-[17rem]:ml-0 @max-[17rem]:flex @max-[17rem]:w-full @max-[17rem]:items-center @max-[17rem]:gap-2 @max-[17rem]:text-left">
-          {order.status === 'ready' ? (
-            <span className="rounded-md bg-green-soft px-2 py-1 font-mono text-[1.05rem] font-bold text-green tabular-nums">{elapsed(age)}</span>
-          ) : cancelled ? null : (
-            <span className={cn('rounded-md px-2 py-1 font-mono text-[1.15rem] font-bold tabular-nums', AGE_CLASS[tone])}>{elapsed(age)}</span>
-          )}
-          <span className="mt-1.5 block text-[0.72rem] font-semibold text-muted @max-[17rem]:mt-0">
-            {order.status === 'ready' ? 'waiting since ' + clock(ref) : 'in ' + clock(order.createdAt)}
-          </span>
-        </div>
+        <TicketAge order={order} />
       </header>
 
       {/* Modified banner */}
@@ -239,4 +271,4 @@ export function Ticket({ order, now, flash }: { order: Order; now: number; flash
       )}
     </motion.article>
   )
-}
+})

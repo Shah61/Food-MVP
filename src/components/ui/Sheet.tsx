@@ -50,7 +50,7 @@ export function Sheet({
   return (
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 flex items-end justify-center" style={{ zIndex: z }} role="dialog" aria-modal="true">
+        <div className="fixed inset-x-0 top-0 flex h-[var(--app-h,100dvh)] items-end justify-center" style={{ zIndex: z }} role="dialog" aria-modal="true">
           <motion.div
             className="absolute inset-0 bg-ink/45"
             initial={{ opacity: 0 }}
@@ -61,7 +61,7 @@ export function Sheet({
           <motion.div
             className={cn(
               'relative flex w-full max-w-[560px] flex-col overflow-hidden rounded-t-[30px] bg-cream shadow-float',
-              full ? 'h-[94dvh]' : 'max-h-[92dvh]',
+              full ? 'h-[calc(var(--app-h,100dvh)*0.94)]' : 'max-h-[calc(var(--app-h,100dvh)*0.92)]',
             )}
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
