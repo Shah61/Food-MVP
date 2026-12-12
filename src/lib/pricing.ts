@@ -1,5 +1,5 @@
-import { MEAL_DRINK_UPCHARGE, MEAL_SIDE_UPCHARGE, MODIFIERS, PRODUCT_MAP, getProduct } from '@/data/menu'
-import type { Lang, LineItem, Product } from '@/data/types'
+import { MEAL_DRINK_UPCHARGE, MEAL_SIDE_UPCHARGE, MODIFIERS, PRODUCT_MAP, getProduct } from '../data/menu'
+import type { Lang, LineItem, Product } from '../data/types'
 
 export const money = (n: number) => `RM ${n.toFixed(2)}`
 export const moneyShort = (n: number) => `RM${n.toFixed(2)}`

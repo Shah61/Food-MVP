@@ -66,6 +66,34 @@ src/
 
 **How a message flows:** `chat.send()` → `agent.respond(text, context)` → `{ text, lang, toolCalls[] }` → the orchestrator applies `add_to_order`, `update_order_item`, `remove_from_order`, `submit`/`cancel` and so on to the cart or order service, and renders `show_products`, `show_choices` and `show_order_review` as interactive blocks. The UI never depends on which agent produced the calls.
 
+## Real LLM (OpenRouter)
+
+The guest chat can run on a real model through OpenRouter (default `deepseek/deepseek-v4.1-flash`). The key stays on the server: the browser only talks to `/api/agent`.
+
+1. `cp .env.example .env.local`, then paste your key after `OPENROUTER_API_KEY=`.
+2. In the OpenRouter dashboard, set a **credit limit on the key**. That is the hard cost ceiling.
+3. Restart `npm run dev`. Each AI reply shows its tokens (↑ input, ↓ output) and cost under the message.
+4. `npm run test:llm` sends 12 test messages in EN / BM / 中文 / தமிழ் and prints replies, tool calls and cost (about $0.01 a run).
+5. Open `http://localhost:5188/table/1?test=all` to run 37 guest conversations through the real guest screen (typing, item buttons, Yes/No, payment) in EN / BM / 中文 / தமிழ் / mixed. A panel shows pass/fail, tokens and cost (about $0.02 a run). `?test=1` opens the panel without starting; `?test=en-pay,bm-kids` runs only those cases. Cases live in `src/features/test/cases.ts`.
+
+In this mode the AI does the ordering: cards are photos and prices only, there is no manual menu or cart editing. When the guest seems done the AI shows the order with Yes / No (the guest can also type, e.g. "wait"). Yes opens a mock payment card (DuitNow QR / card / e-wallet, nothing charged). The kitchen only gets the order after payment, marked PAID.
+
+Never assume: if the guest didn't say meal or ala carte, side and drink, size, or flavour, the AI calls `ask_item` and buttons with real prices appear (meal → side/drink chains without another AI call). The server only accepts a meal/size/flavour the guest actually typed (`saidWords`, checked against their messages; a flavour may match its menu label in any language), and turns an unbacked add into a question. After each change "Is that all?" buttons appear: That's all opens the summary, Add more opens the message box.
+
+Food only: the AI has no crew-call tool. Off-topic messages get one polite line; refunds and allergies go to the counter.
+
+Guest session: kept in the browser tab. Refresh keeps the chat and cart; closing the tab, scanning the QR again or another table starts a new guest. Other phones always get their own session.
+
+Deals: the AI adds exactly what the guest asks for. Deals live as data (`src/data/deals.ts`; meal deals come from each product's meal config), and the generic engine in `src/lib/deals.ts` checks whether a deal covers the same items for less. The AI offers a checked deal with `offer_deal`; a card shows the real saving with Yes / No, and nothing changes without the guest's yes (tap, or typed yes via `accept_deal`). Declined deals aren't offered again. If the AI forgets to offer a deal that fits, the server adds the card anyway (and the app does the same after button taps, which skip the AI). Accepted deals show on the summary ("You save RMx") and on the kitchen ticket. "Mix & Match" is a made-up demo deal; "Rahmah" isn't checked because its "Chicken Burger" matches no menu item.
+
+Guards in `server/agent.ts`: reasoning off, 600 output tokens max, 500-character messages, last 80 messages of history, 30 messages per guest session, 120 requests per IP per 10 minutes (in-memory, resets on restart), OpenRouter providers capped at $0.15 / $0.60 per million tokens, and only fp8/fp16/bf16 providers (the cheaper 4-bit copies dropped drink swaps and removals in testing).
+
+Each guest message may take up to 4 model calls (`AGENT_MAX_STEPS`): the server checks every tool call against the menu, tells the model the result, and lets it continue until it replies. DeepSeek usually finishes in 1 call. To use GPT-6 Luna instead, set `OPENROUTER_MODEL=openai/gpt-6-luna` and `OPENROUTER_QUANTIZATIONS=any` (its providers report "unknown" quantization); it typically takes 2 calls, 4 for multi-item orders.
+
+In this mode the kitchen starts with no sample tickets, and the AI sends the order to the kitchen itself once the guest confirms the order review.
+
+On Vercel, add `VITE_AI_PROVIDER=openrouter` and `OPENROUTER_API_KEY` under Project → Settings → Environment Variables.
+
 ## Switching to Gemini
 
 1. Deploy a small server endpoint that forwards the request body to `https://generativelanguage.googleapis.com/v1beta/models/<model>:generateContent` with your API key. Keep the key server-side.
@@ -103,4 +131,11 @@ Recommended next steps: stream replies; send voice audio straight to Gemini inst
 - The mock agent understands the menu, quantities, sizes, meal/ala carte, drink and side swaps, common removals and extras, ordinals ("second burger"), budgets and recommendations. Truly open-ended requests need the real LLM.
 - Photos load from mcdonalds.com.my. Offline, cards fall back to emoji.
 - Sync is per browser (tabs, windows, iframes), not across devices.
+- Sold-out items: the AI says so and suggests the closest item; the cart doesn't block them yet (KIV for the admin work).
 - Speech recognition depends on the browser (best in Chrome and Edge).
+
+## KIV (next)
+
+- Off-topic safeguard: the AI can still answer things unrelated to food ordering. Every off-topic message, however serious, should get a short redirect back to ordering and the menu, nothing else.
+- Empty states: blocks that render "Nothing here yet" (e.g. an empty list card) need a proper design instead of the placeholder.
+- Sold-out handling, for the admin work (see Known limits).

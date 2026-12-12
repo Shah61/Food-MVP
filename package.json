@@ -9,7 +9,8 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview --host",
     "typecheck": "tsc -b --noEmit",
-    "test:agent": "tsx scripts/agent-smoke.ts"
+    "test:agent": "tsx scripts/agent-smoke.ts",
+    "test:llm": "tsx --env-file=.env.local scripts/llm-smoke.ts"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.1",

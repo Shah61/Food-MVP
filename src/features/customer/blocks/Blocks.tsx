@@ -16,21 +16,28 @@ import {
   RotateCcw,
   UtensilsCrossed,
   WifiOff,
+  QrCode,
+  CreditCard,
+  Wallet,
+  X,
+  Tag,
 } from 'lucide-react'
 import type { ChatMessage, ChoiceOption, OrderChange, UIBlock } from '@/ai/types'
 import type { LineItem } from '@/data/types'
 import { FoodImage, Price } from '@/components/ui/primitives'
 import { cn } from '@/lib/cn'
 import { lineDetails, lineTitle, lineTotal, linesCount, linesTotal, unitPrice } from '@/lib/pricing'
+import { DEAL_MAP, activeDeals, fitFor } from '@/lib/deals'
 import { clock } from '@/lib/time'
 import { useCart } from '@/store/cart'
 import { etaMinutes, useChat } from '@/store/chat'
 import { useOrders } from '@/store/orders'
 import { useSettings, useT } from '@/store/settings'
 import { useUi } from '@/store/ui'
-import type { OrderStatus } from '@/services/orderTypes'
+import type { OrderStatus, PayMethod } from '@/services/orderTypes'
 import { addFromUi } from '../cartActions'
 import { BlockTitle, ProductsView } from './ProductCards'
+import { HANDS_FREE } from '@/lib/mode'
 
 export function BlockView({ block, message, active }: { block: UIBlock; message: ChatMessage; active: boolean }) {
   switch (block.type) {
@@ -43,7 +50,9 @@ export function BlockView({ block, message, active }: { block: UIBlock; message:
     case 'choices':
       return <ChoicesView block={block} messageId={message.id} active={active} />
     case 'review':
-      return <ReviewCard block={block} />
+      return HANDS_FREE ? <CheckoutCard block={block} messageId={message.id} /> : <ReviewCard block={block} />
+    case 'deal':
+      return <DealCard block={block} messageId={message.id} />
     case 'tracker':
       return <TrackerCard orderId={block.orderId} />
     case 'statusUpdate':
@@ -180,14 +189,16 @@ function ChangesCard({ block }: { block: Extract<UIBlock, { type: 'changes' }> }
           </p>
           <Price value={block.total} className="text-[1.35rem]" />
         </div>
-        <button
-          type="button"
-          onClick={() => openSheet('review')}
-          className="ml-auto inline-flex min-h-12 items-center gap-1 whitespace-nowrap rounded-full bg-ink px-4 font-semibold text-cream transition active:scale-95"
-        >
-          {t('tray.review')}
-          <ChevronRight className="size-5" />
-        </button>
+        {!HANDS_FREE && (
+          <button
+            type="button"
+            onClick={() => openSheet('review')}
+            className="ml-auto inline-flex min-h-12 items-center gap-1 whitespace-nowrap rounded-full bg-ink px-4 font-semibold text-cream transition active:scale-95"
+          >
+            {t('tray.review')}
+            <ChevronRight className="size-5" />
+          </button>
+        )}
       </div>
     </div>
   )
@@ -198,6 +209,10 @@ function ChoicesView({ block, messageId, active }: { block: Extract<UIBlock, { t
   const choose = useChat((s) => s.choose)
   const thinking = useChat((s) => s.thinking)
   const selected = block.options.find((o) => o.id === block.selected)
+  // "Is that all?" only on the newest reply; older copies step aside.
+  const finish = block.options[0]?.id.startsWith('f_')
+  const latest = useChat((s) => s.messages.findLast((m) => m.role === 'assistant')?.id === messageId)
+  if (finish && !latest && !selected) return null
   if (selected) {
     return (
       <div className="inline-flex items-center gap-2 rounded-full bg-cream-2 px-3 py-1.5 text-[0.9rem] font-semibold text-muted">
@@ -212,7 +227,8 @@ function ChoicesView({ block, messageId, active }: { block: Extract<UIBlock, { t
         ? 'bg-paper text-red border-red/40 hover:bg-red-soft'
         : 'bg-paper text-ink border-line hover:bg-cream-2'
   return (
-    <div className={cn('grid gap-2', !active && 'pointer-events-none opacity-45')} aria-disabled={!active}>
+    <div className={cn('grid gap-2', !active && 'pointer-events-none opacity-45')} aria-disabled={!active} data-choices={finish ? 'finish' : 'item'}>
+      {block.title && <p className="text-[0.95rem] font-semibold text-ink-2">{block.title}</p>}
       {block.options.map((o, i) => (
         <motion.button
           key={o.id}
@@ -312,6 +328,194 @@ function ReviewCard({ block }: { block: Extract<UIBlock, { type: 'review' }> }) 
           {t('review.edit')}
         </button>
         <p className="text-center text-[0.82rem] text-muted">{t('review.payNote')}</p>
+      </div>
+    </div>
+  )
+}
+
+// ───────── Hands-free checkout: Yes / No, then mock payment ─────────
+const METHODS: { id: PayMethod; icon: typeof QrCode }[] = [
+  { id: 'duitnow', icon: QrCode },
+  { id: 'card', icon: CreditCard },
+  { id: 'ewallet', icon: Wallet },
+]
+
+function CheckoutCard({ block, messageId }: { block: Extract<UIBlock, { type: 'review' }>; messageId: string }) {
+  const t = useT()
+  const lines = useCart((s) => s.lines)
+  const applied = useCart((s) => s.deals)
+  const table = useChat((s) => s.table)
+  const paying = useChat((s) => s.paying)
+  const submitting = useChat((s) => s.submitting)
+  const { confirmReview, declineReview, payOrder } = useChat.getState()
+  const order = useOrders((s) => s.orders.find((o) => o.id === block.submittedOrderId))
+  // Only the newest summary is live; older ones step aside.
+  const latest = useChat((s) => s.messages.findLast((m) => m.blocks.some((b) => b.type === 'review'))?.id === messageId)
+  const [method, setMethod] = useState<PayMethod>('duitnow')
+
+  if (block.submittedOrderId) {
+    return (
+      <div className="inline-flex items-center gap-2 rounded-full bg-green-soft px-3.5 py-2 text-[0.92rem] font-semibold text-green" data-paid>
+        <Check className="size-4" strokeWidth={3} /> {t('pay.paid')} · {t('toast.sent')}
+        {order && <span className="font-mono">· {order.number}</span>}
+      </div>
+    )
+  }
+  if (!latest) return null
+  if (block.stage === 'declined') {
+    return (
+      <div className="inline-flex items-center gap-2 rounded-full bg-cream-2 px-3.5 py-2 text-[0.92rem] font-semibold text-muted">
+        <X className="size-4" strokeWidth={3} /> {t('confirm.declined')}
+      </div>
+    )
+  }
+  if (!lines.length) {
+    return <div className="rounded-2xl border border-dashed border-line-2 px-4 py-3 text-muted">{t('review.empty')}</div>
+  }
+  const deals = activeDeals(lines, applied).fits
+  const saved = deals.reduce((n, f) => n + f.saving, 0)
+  const total = Math.round((linesTotal(lines) - saved) * 100) / 100
+  const pay = block.stage === 'pay'
+  const busy = paying || submitting
+  return (
+    <div className="zigzag-bottom overflow-hidden rounded-t-[24px] bg-paper pb-4 shadow-card ring-1 ring-line" data-checkout={pay ? 'pay' : 'confirm'}>
+      <div className="flex items-baseline justify-between gap-2 px-5 pb-3 pt-4">
+        <h4 className="font-display text-[1.25rem] font-bold">{pay ? t('pay.title') : t('review.title')}</h4>
+        <span className="text-[0.88rem] text-muted">
+          {t('table')} {table} · {t('dineIn')}
+        </span>
+      </div>
+      <div className="border-y border-dashed border-line-2 px-5 py-3.5">
+        <ReceiptLines lines={lines} compact={pay} />
+        {deals.map((f, i) => (
+          <div key={i} className="mt-2 flex items-baseline justify-between gap-3 text-[0.92rem] font-semibold text-green" data-deal-line>
+            <span className="inline-flex items-center gap-1.5">
+              <Tag className="size-4" /> {f.deal.name}
+            </span>
+            <span className="tabular-nums">−RM{f.saving.toFixed(2)}</span>
+          </div>
+        ))}
+      </div>
+      <div className="flex items-end justify-between px-5 pt-3">
+        <div>
+          <p className="text-[0.82rem] font-semibold uppercase tracking-wide text-muted">{t('review.total')}</p>
+          <p className="text-[0.78rem] text-faint">{t('review.sst')}</p>
+        </div>
+        <div className="text-right">
+          <Price value={total} className="text-[1.8rem]" />
+          {saved > 0 && <p className="text-[0.85rem] font-semibold text-green" data-saved>{t('deal.saved', { amount: `RM${saved.toFixed(2)}` })}</p>}
+        </div>
+      </div>
+      {!pay ? (
+        <div className="grid gap-2 px-5 pt-3">
+          <p className="text-center font-semibold">{t('confirm.q')}</p>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              data-confirm="no"
+              onClick={() => declineReview(messageId)}
+              className="min-h-[3.4rem] rounded-2xl border-2 border-line bg-paper text-[1.02rem] font-bold text-ink transition hover:bg-cream-2 active:scale-[0.98]"
+            >
+              {t('confirm.no')}
+            </button>
+            <button
+              type="button"
+              data-confirm="yes"
+              onClick={() => confirmReview(messageId)}
+              className="min-h-[3.4rem] rounded-2xl bg-red text-[1.02rem] font-bold text-white shadow-card transition hover:bg-red-dark active:scale-[0.98]"
+            >
+              {t('confirm.yes')}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="grid gap-2.5 px-5 pt-3">
+          <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={t('pay.title')}>
+            {METHODS.map(({ id, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                role="radio"
+                aria-checked={method === id}
+                data-pay-method={id}
+                disabled={busy}
+                onClick={() => setMethod(id)}
+                className={cn(
+                  'flex min-h-[4.2rem] flex-col items-center justify-center gap-1 rounded-2xl border-2 px-1 text-[0.85rem] font-semibold transition active:scale-[0.97]',
+                  method === id ? 'border-ink bg-ink text-cream' : 'border-line bg-paper text-ink hover:bg-cream-2',
+                )}
+              >
+                <Icon className="size-5" />
+                {t(`pay.${id}` as const)}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            data-pay
+            disabled={busy}
+            onClick={() => void payOrder(method)}
+            className="flex min-h-[3.6rem] items-center justify-center gap-2 rounded-2xl bg-red text-[1.08rem] font-bold text-white shadow-card transition hover:bg-red-dark active:scale-[0.98] disabled:opacity-80"
+          >
+            {busy ? <LoaderCircle className="size-5 animate-spin" /> : null}
+            {busy ? t('pay.processing') : t('pay.button', { amount: `RM${total.toFixed(2)}` })}
+          </button>
+          <p className="text-center text-[0.8rem] text-muted">
+            {t('pay.after')} {t('pay.note')}
+          </p>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ───────── Deal offer: the guest always decides ─────────
+function DealCard({ block, messageId }: { block: Extract<UIBlock, { type: 'deal' }>; messageId: string }) {
+  const t = useT()
+  const deal = DEAL_MAP[block.dealId]
+  const lines = useCart((s) => s.lines)
+  const applied = useCart((s) => s.deals)
+  const amount = `RM${block.saving.toFixed(2)}`
+  if (!deal) return null
+  // An open offer that no longer fits (the order changed) quietly steps aside.
+  if (block.state === 'offer' && !fitFor(block.dealId, lines, applied)) return null
+  if (block.state !== 'offer') {
+    const yes = block.state === 'accepted'
+    return (
+      <div className={cn('inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-[0.92rem] font-semibold', yes ? 'bg-green-soft text-green' : 'bg-cream-2 text-muted')} data-deal={block.state}>
+        {yes ? <Check className="size-4" strokeWidth={3} /> : <X className="size-4" strokeWidth={3} />}
+        {yes ? t('deal.applied', { name: deal.name, amount }) : t('deal.kept')}
+      </div>
+    )
+  }
+  return (
+    <div className="overflow-hidden rounded-[24px] bg-paper shadow-card ring-1 ring-line" data-deal="offer">
+      <div className="flex items-center gap-3 p-3 pr-4">
+        <FoodImage productId={deal.image} className="size-[4.5rem] shrink-0 rounded-[18px]" imgClassName="p-1.5" />
+        <div className="min-w-0 flex-1">
+          <p className="font-display text-[1.1rem] font-bold leading-tight">{deal.name}</p>
+          <p className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-green-soft px-2 py-0.5 text-[0.88rem] font-bold text-green">
+            <Tag className="size-3.5" /> {t('deal.save', { amount })}
+          </p>
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-2 px-3 pb-3">
+        <button
+          type="button"
+          data-deal-answer="no"
+          onClick={() => useChat.getState().rejectDeal(messageId)}
+          className="min-h-[3.2rem] rounded-2xl border-2 border-line bg-paper font-bold text-ink transition hover:bg-cream-2 active:scale-[0.98]"
+        >
+          {t('deal.no')}
+        </button>
+        <button
+          type="button"
+          data-deal-answer="yes"
+          onClick={() => useChat.getState().acceptDeal(messageId)}
+          className="min-h-[3.2rem] rounded-2xl bg-green font-bold text-white shadow-card transition active:scale-[0.98]"
+        >
+          {t('deal.yes')}
+        </button>
       </div>
     </div>
   )

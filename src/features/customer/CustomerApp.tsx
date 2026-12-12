@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router'
 import { AnimatePresence, motion } from 'motion/react'
 import { Clapperboard, Play, Square, X } from 'lucide-react'
 import { Toasts } from '@/components/ui/Toasts'
 import { applyDocumentSettings, useSettings } from '@/store/settings'
 import { startOrderSync, useChat } from '@/store/chat'
+import { useCart } from '@/store/cart'
 import { useDemoBridge, restartTable } from '@/features/demo/bridge'
 import { runScenario, stopScenario, type Progress } from '@/features/demo/runner'
 import { SCENARIOS } from '@/features/demo/scenarios'
@@ -19,19 +20,44 @@ import { ReviewSheet } from './sheets/ReviewSheet'
 import { ItemSheet } from './sheets/ItemSheet'
 import { MenuSheet } from './sheets/MenuSheet'
 import { SettingsSheet } from './sheets/SettingsSheet'
+import { TestPanel } from '@/features/test/TestPanel'
+import { HANDS_FREE } from '@/lib/mode'
+
+let visitChecked = false
+
+/**
+ * Is this a new guest? The session lives in this tab only: closing the tab or
+ * scanning the QR again starts fresh, and so does another table. A reload or
+ * back/forward keeps it.
+ * (Browsers copy a tab's sessionStorage into tabs opened from it, so new tabs
+ * would otherwise inherit the previous guest's chat.)
+ */
+function isNewVisit(tableId: string): boolean {
+  const { table, messages } = useChat.getState()
+  const used = messages.length > 0 || useCart.getState().lines.length > 0
+  if (!used) return false
+  if (table !== tableId) return true
+  if (visitChecked) return false
+  visitChecked = true
+  const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
+  return nav?.type !== 'reload' && nav?.type !== 'back_forward'
+}
 
 export function CustomerApp() {
   const { tableId = '12' } = useParams()
   const [params] = useSearchParams()
   const embed = params.get('embed') === '1'
   const demo = params.get('demo') === '1'
+  const testSpec = HANDS_FREE ? params.get('test') : null
   const lang = useSettings((s) => s.lang)
   const textSize = useSettings((s) => s.textSize)
   const hasMessages = useChat((s) => s.messages.length > 0)
   const scroller = useRef<HTMLElement>(null)
 
   useEffect(() => applyDocumentSettings(lang, textSize), [lang, textSize])
-  useEffect(() => {
+  // Before paint, so a new guest never glimpses the previous chat.
+  useLayoutEffect(() => {
+    if (isNewVisit(tableId)) restartTable()
     if (useChat.getState().table !== tableId) useChat.getState().setTable(tableId)
   }, [tableId])
   useEffect(() => startOrderSync(), [])
@@ -44,6 +70,7 @@ export function CustomerApp() {
     <div className="flex h-[var(--app-h,100dvh)] justify-center overflow-hidden bg-cream-2">
       <div className="relative flex h-full w-full max-w-[560px] flex-col bg-cream min-[600px]:border-x min-[600px]:border-line">
         {demo && !embed && <DemoScripts />}
+        {testSpec && <TestPanel spec={testSpec} />}
         <Header />
         <main ref={scroller} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4" id="chat-scroller">
           <AnimatePresence mode="wait" initial={false}>

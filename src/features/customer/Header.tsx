@@ -7,6 +7,7 @@ import { useChat } from '@/store/chat'
 import { useSettings, useT } from '@/store/settings'
 import { useUi } from '@/store/ui'
 import { toast } from '@/store/toasts'
+import { HANDS_FREE } from '@/lib/mode'
 
 export function Header() {
   const t = useT()
@@ -31,10 +32,12 @@ export function Header() {
           </p>
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
-          <button type="button" onClick={() => openSheet('menu')} className={pill} aria-label={t('header.menu')}>
-            <BookOpen className="size-[1.1rem]" />
-            <span className="@max-[24rem]:hidden">{t('header.menu')}</span>
-          </button>
+          {!HANDS_FREE && (
+            <button type="button" onClick={() => openSheet('menu')} className={pill} aria-label={t('header.menu')}>
+              <BookOpen className="size-[1.1rem]" />
+              <span className="@max-[24rem]:hidden">{t('header.menu')}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {

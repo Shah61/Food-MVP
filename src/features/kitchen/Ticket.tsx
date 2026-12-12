@@ -123,8 +123,21 @@ export const Ticket = memo(function Ticket({ order, flashAt, ref: outerRef }: { 
             <Languages className="size-3" /> {LANG_META[order.lang].short}
           </span>
         )}
+        {order.payment && (
+          <span className="rounded-md bg-green px-1.5 py-0.5 text-[0.72rem] font-extrabold tracking-wider text-white" title={`Paid by ${order.payment.method} · ${order.payment.ref}`}>
+            PAID
+          </span>
+        )}
         <TicketAge order={order} />
       </header>
+
+      {/* Deals the guest accepted: crew packs these as the bundle */}
+      {order.deals?.map((d) => (
+        <div key={d.dealId + d.lineIds.join()} className="mx-2.5 mb-2 flex items-center gap-2 rounded-xl bg-green-soft px-2.5 py-1.5 text-[0.82rem] font-extrabold uppercase tracking-wide text-green" data-ticket-deal>
+          <span className="rounded bg-green px-1.5 py-0.5 text-[0.68rem] text-white">DEAL</span>
+          <span className="min-w-0 flex-1 truncate">{d.name}</span>
+        </div>
+      ))}
 
       {/* Modified banner */}
       {pending.length > 0 && !cancelled && (

@@ -1,12 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { Mic } from 'lucide-react'
-import type { ChatMessage } from '@/ai/types'
+import type { ChatMessage, TokenUsage } from '@/ai/types'
 import { WaiterAvatar } from '@/components/ui/primitives'
 import { cn } from '@/lib/cn'
 import { clock } from '@/lib/time'
 import { useChat } from '@/store/chat'
 import { useT } from '@/store/settings'
 import { BlockView } from './blocks/Blocks'
+import { HANDS_FREE } from '@/lib/mode'
 
 // Messages created after the page loaded get the "typing" reveal; history doesn't.
 const bootTime = Date.now()
@@ -50,6 +51,26 @@ function UserMessage({ m }: { m: ChatMessage }) {
   )
 }
 
+const fmt = (n: number) => n.toLocaleString('en-US')
+
+/** Prototype meter: tokens and cost of the LLM call behind this reply. */
+function UsageLine({ u }: { u: TokenUsage }) {
+  const title = [
+    u.model,
+    u.provider,
+    u.cached ? `${fmt(u.cached)} input tokens from cache` : null,
+    u.reasoning ? `${fmt(u.reasoning)} reasoning tokens` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  return (
+    <p className="pl-[2.9rem] font-mono text-[0.72rem] tabular-nums text-muted" title={title}>
+      ↑{fmt(u.input)} ↓{fmt(u.output)} tokens{u.cost !== null ? ` · $${u.cost.toFixed(5)}` : ''}
+      {u.steps && u.steps > 1 ? ` · ${u.steps} calls` : ''}
+    </p>
+  )
+}
+
 function AssistantMessage({ m, active }: { m: ChatMessage; active: boolean }) {
   const fresh = m.at > bootTime
   const textDelay = fresh ? Math.min(m.text.split(/\s+/).length * 0.028, 0.9) : 0
@@ -72,6 +93,7 @@ function AssistantMessage({ m, active }: { m: ChatMessage; active: boolean }) {
           <BlockView block={b} message={m} active={active} />
         </div>
       ))}
+      {m.usage && <UsageLine u={m.usage} />}
     </div>
   )
 }
@@ -103,6 +125,8 @@ export function Conversation({ scroller }: { scroller: React.RefObject<HTMLEleme
   const prevLen = useRef(messages.length)
 
   const lastAssistantId = [...messages].reverse().find((m) => m.role === 'assistant')?.id
+  // Buttons stay usable until the guest types something new (taps keep earlier questions open).
+  const lastTyped = messages.findLastIndex((m) => m.role === 'user' && m.source !== 'tap')
 
   // First paint: jump to the end — unless a reply just landed while the welcome
   // screen was fading out, in which case show that reply from its first line.
@@ -149,8 +173,8 @@ export function Conversation({ scroller }: { scroller: React.RefObject<HTMLEleme
       <p className="text-center text-[0.8rem] font-medium text-faint">
         {t('table')} {table} · {messages[0] ? clock(messages[0].at) : ''}
       </p>
-      {messages.map((m) =>
-        m.role === 'user' ? <UserMessage key={m.id} m={m} /> : <AssistantMessage key={m.id} m={m} active={m.id === lastAssistantId} />,
+      {messages.map((m, i) =>
+        m.role === 'user' ? <UserMessage key={m.id} m={m} /> : <AssistantMessage key={m.id} m={m} active={HANDS_FREE ? i > lastTyped : m.id === lastAssistantId} />,
       )}
       {thinking && <Thinking />}
       <div ref={endRef} className="h-px" />

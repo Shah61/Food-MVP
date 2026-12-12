@@ -16,6 +16,7 @@ const itemProps = {
   modifiers: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Modifier ids such as "no-lettuce", "less-ice".' },
   note: S('Free-text request for this item.'),
   lineId: S('Optional id to give the new line so later calls can reference it.'),
+  saidWords: S("Copy the guest's own words that chose mode (meal/set/ala carte), size or flavour, exactly as they typed them. Omit if they didn't say; never fill mode, size or flavour yourself."),
 }
 
 const patchProps = {
@@ -48,6 +49,11 @@ export const TOOL_DECLARATIONS = [
     parameters: { type: 'OBJECT', properties: itemProps, required: ['productId'] },
   },
   {
+    name: 'ask_item',
+    description: 'Use instead of add_to_order when the guest did not say: ala carte or meal (items that have a meal), side and drink for a meal, or a size for fries/drinks. Pass everything they DID say. Shows buttons with prices; tapping adds the item. If nothing is missing it is added directly.',
+    parameters: { type: 'OBJECT', properties: itemProps, required: ['productId'] },
+  },
+  {
     name: 'update_order_item',
     description: 'Change an existing order line. Use `units` to change only some units of a line (e.g. "make the second burger large" on a line with quantity 2 → units: 1).',
     parameters: {
@@ -63,12 +69,12 @@ export const TOOL_DECLARATIONS = [
   },
   {
     name: 'clear_order',
-    description: 'Empty the current (unsent) order. Only after the customer confirms.',
+    description: 'Empty the current (unpaid) order, e.g. when the guest wants to start over.',
     parameters: { type: 'OBJECT', properties: {} },
   },
   {
     name: 'show_products',
-    description: 'Display product cards with photos, prices and Add buttons inside the conversation.',
+    description: 'Show product cards (photo, name, price) when the guest asks for ideas or options. Display only: to order, call add_to_order.',
     parameters: {
       type: 'OBJECT',
       properties: {
@@ -84,7 +90,22 @@ export const TOOL_DECLARATIONS = [
     description: 'Show large tap-able answer buttons for a question you just asked (e.g. upsize? / cancel?).',
     parameters: { type: 'OBJECT', properties: { options: { type: 'ARRAY', items: choiceSchema } }, required: ['options'] },
   },
-  { name: 'show_order_review', description: 'Show the order summary with the Send to kitchen button.', parameters: { type: 'OBJECT', properties: {} } },
+  { name: 'show_order_review', description: 'Show the order summary with Yes / No buttons when the guest seems finished.', parameters: { type: 'OBJECT', properties: {} } },
+  {
+    name: 'submit_order',
+    description: 'The guest confirmed the reviewed order: open the payment card. The kitchen gets the order after payment. Only after show_order_review and a clear go-ahead in the latest message.',
+    parameters: { type: 'OBJECT', properties: {} },
+  },
+  {
+    name: 'offer_deal',
+    description: 'Offer a cheaper deal for items already in the order. Use a dealId from DEALS THAT FIT. Shows a card with the checked saving and Yes / No. Never switch items to a deal yourself.',
+    parameters: { type: 'OBJECT', properties: { dealId: S('Deal id from DEALS THAT FIT.') }, required: ['dealId'] },
+  },
+  {
+    name: 'accept_deal',
+    description: 'The guest said yes in words to a deal card that is showing. Applies the deal.',
+    parameters: { type: 'OBJECT', properties: { dealId: S('Deal id of the card shown.') }, required: ['dealId'] },
+  },
   {
     name: 'show_order_status',
     description: 'Show the live status tracker for a submitted order.',
@@ -106,3 +127,23 @@ export const TOOL_DECLARATIONS = [
     parameters: { type: 'OBJECT', properties: { reason: S('Short reason for the crew.') } },
   },
 ] as const
+
+type Schema = { type?: string; properties?: Record<string, Schema>; items?: Schema; [k: string]: unknown }
+
+/** Gemini's OpenAPI subset uses upper-case types; JSON Schema (OpenAI / OpenRouter) wants lower-case. */
+function toJsonSchema(s: Schema): Schema {
+  const out: Schema = { ...s }
+  if (typeof s.type === 'string') out.type = s.type.toLowerCase()
+  if (s.properties) out.properties = Object.fromEntries(Object.entries(s.properties).map(([k, v]) => [k, toJsonSchema(v)]))
+  if (s.items) out.items = toJsonSchema(s.items)
+  return out
+}
+
+/** Tools the LLM gets: food ordering only (no crew calls). Paid orders are final. */
+const LLM_TOOLS = new Set(['add_to_order', 'ask_item', 'update_order_item', 'remove_from_order', 'clear_order', 'show_products', 'show_order_review', 'submit_order', 'offer_deal', 'accept_deal', 'show_order_status'])
+
+/** The same tools in the OpenAI function-calling format used by OpenRouter. */
+export const OPENAI_TOOLS = TOOL_DECLARATIONS.filter((t) => LLM_TOOLS.has(t.name)).map((t) => ({
+  type: 'function' as const,
+  function: { name: t.name, description: t.description, parameters: toJsonSchema(t.parameters as Schema) },
+}))

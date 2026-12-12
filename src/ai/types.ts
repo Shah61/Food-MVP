@@ -1,4 +1,4 @@
-import type { Lang, LineItem, LineMode, Size } from '@/data/types'
+import type { AppliedDeal, Lang, LineItem, LineMode, Size } from '@/data/types'
 import type { Order } from '@/services/orderTypes'
 
 /**
@@ -57,6 +57,12 @@ export interface ChoiceOption {
   say?: string
   /** Treat as the "no / decline" answer when the customer types "no". */
   decline?: boolean
+  /** After the tap, ask about this item next (meal side/drink) instead of adding it. */
+  next?: AddItemArgs
+  /** After the tap, ask "Is that all?". */
+  then?: 'finish'
+  /** After the tap, put the cursor in the message box. */
+  focus?: boolean
 }
 
 export type ProductLayout = 'carousel' | 'grid' | 'hero'
@@ -66,6 +72,8 @@ export type ToolCall =
   | { name: 'update_order_item'; args: { lineId: string; units?: number; patch: LinePatch } }
   | { name: 'remove_from_order'; args: { lineId: string; quantity?: number } }
   | { name: 'clear_order'; args: Record<string, never> }
+  | { name: 'offer_deal'; args: { dealId: string } }
+  | { name: 'accept_deal'; args: { dealId: string } }
   | {
       name: 'show_products'
       args: {
@@ -80,6 +88,7 @@ export type ToolCall =
   | { name: 'show_combos'; args: { combos: ComboSuggestion[]; title?: string } }
   | { name: 'show_choices'; args: { options: ChoiceOption[] } }
   | { name: 'show_order_review'; args: Record<string, never> }
+  | { name: 'ask_item'; args: AddItemArgs }
   | { name: 'show_order_status'; args: { orderId?: string } }
   | { name: 'submit_order'; args: Record<string, never> }
   | { name: 'edit_submitted_order'; args: { orderId: string } }
@@ -107,12 +116,36 @@ export type UIBlock =
     }
   | { type: 'combos'; combos: ComboSuggestion[]; title?: string }
   | { type: 'changes'; changes: OrderChange[]; total: number; count: number; editingOrderId?: string }
-  | { type: 'choices'; options: ChoiceOption[]; selected?: string }
-  | { type: 'review'; submittedOrderId?: string }
+  | { type: 'choices'; options: ChoiceOption[]; selected?: string; title?: string }
+  | {
+      type: 'review'
+      submittedOrderId?: string
+      /** confirm: Yes/No · pay: payment step · declined: customer said no / changed */
+      stage?: 'confirm' | 'pay' | 'declined'
+    }
+  /** A cheaper deal for items already ordered. Never applied without the guest's yes. */
+  | { type: 'deal'; dealId: string; lineIds: string[]; saving: number; state: 'offer' | 'accepted' | 'declined' }
   | { type: 'tracker'; orderId: string }
   | { type: 'statusUpdate'; orderId: string; status: string }
   | { type: 'staff'; callId: string }
   | { type: 'error'; retryText?: string; retrySubmit?: boolean }
+
+/** Tokens and cost of one real LLM reply (absent for the rule-based mock). */
+export interface TokenUsage {
+  input: number
+  output: number
+  /** Input tokens served from the provider's prompt cache. */
+  cached?: number
+  /** Hidden "thinking" tokens, billed as output. */
+  reasoning?: number
+  /** Charged amount in OpenRouter credits (USD); null when not reported. */
+  cost: number | null
+  model?: string
+  /** OpenRouter provider that served the call. */
+  provider?: string
+  /** Model calls made for this one reply. */
+  steps?: number
+}
 
 export interface ChatMessage {
   id: string
@@ -124,6 +157,7 @@ export interface ChatMessage {
   source?: 'voice' | 'text' | 'tap'
   /** Quick replies offered after this message. */
   suggestions?: Suggestion[]
+  usage?: TokenUsage
 }
 
 export interface Suggestion {
@@ -135,11 +169,15 @@ export interface AgentContext {
   /** Language the screen is currently in. */
   lang: Lang
   table: string
-  cart: { lines: LineItem[]; editingOrderId?: string; total: number }
+  /** Guest session, so the server can cap messages per table visit. */
+  sessionId?: string
+  cart: { lines: LineItem[]; editingOrderId?: string; total: number; deals?: AppliedDeal[]; declinedDeals?: string[]; openOffers?: string[] }
   /** This customer's submitted orders, newest first. */
   orders: Order[]
   /** Recent conversation, oldest first. */
   history: ChatMessage[]
+  /** Customer confirmed the order; the payment card is open and unpaid. */
+  awaitingPayment?: boolean
   /** Unanswered choice buttons on the latest assistant message. */
   pendingChoices?: ChoiceOption[]
   now: number
@@ -155,6 +193,7 @@ export interface AgentReply {
   text: string
   toolCalls: ToolCall[]
   suggestions?: Suggestion[]
+  usage?: TokenUsage
 }
 
 export interface OrderingAgent {

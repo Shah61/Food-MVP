@@ -9,6 +9,7 @@ import type { StringKey } from '@/i18n/strings'
 import { speechSupported } from '@/lib/speech'
 import { addFromUi } from './cartActions'
 import { useRef } from 'react'
+import { HANDS_FREE } from '@/lib/mode'
 
 const STARTERS: { key: string; img: string }[] = [
   { key: 's.budget', img: 'big-mac' },
@@ -104,18 +105,18 @@ export function Welcome() {
               <s className="text-[0.85rem] text-faint">RM{deal.wasPrice?.toFixed(2)}</s>
             </p>
           </div>
-          <button
+          {!HANDS_FREE && <button
             type="button"
             aria-label={`${t('card.add')} ${deal.name}`}
             onClick={() => addFromUi([{ productId: deal.id }], dealImg.current)}
             className="grid size-12 shrink-0 place-items-center rounded-full bg-red text-white shadow-card active:scale-90"
           >
             <Plus className="size-6" strokeWidth={3} />
-          </button>
+          </button>}
         </div>
       </motion.div>
 
-      <motion.div {...fade(9)} className="mt-6 flex flex-col items-center gap-2 text-center">
+      {!HANDS_FREE && <motion.div {...fade(9)} className="mt-6 flex flex-col items-center gap-2 text-center">
         <p className="text-[0.95rem] text-muted">{t('welcome.browse')}</p>
         <button
           type="button"
@@ -124,7 +125,7 @@ export function Welcome() {
         >
           <BookOpen className="size-5" /> {t('welcome.browseCta')}
         </button>
-      </motion.div>
+      </motion.div>}
     </section>
   )
 }

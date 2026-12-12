@@ -1,15 +1,19 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { agent } from '@/ai/agent'
+import { AgentHttpError } from '@/ai/openrouter/openRouterAgent'
 import { say } from '@/ai/copy'
 import type { AgentContext, ChatMessage, ChoiceOption, OrderChange, ToolCall, UIBlock } from '@/ai/types'
 import type { Lang } from '@/data/types'
 import { RESTAURANT } from '@/data/menu'
 import { buzz, uid, sleep } from '@/lib/id'
-import { linesCount, linesTotal } from '@/lib/pricing'
+import { linesCount } from '@/lib/pricing'
+import { DEAL_MAP, activeDeals, fitFor, fittingDeals, orderTotal } from '@/lib/deals'
 import { speak } from '@/lib/speech'
 import { orderService } from '@/services/localOrderService'
-import { OrderError, type Order, type OrderStatus, type StaffCall } from '@/services/orderTypes'
+import { OrderError, type Order, type OrderStatus, type PayMethod, type Payment, type StaffCall } from '@/services/orderTypes'
+import { HANDS_FREE } from '@/lib/mode'
+import { finishQuestion, itemQuestion } from '@/lib/itemQuestion'
 import { translate } from '@/i18n/strings'
 import { editHasChanges, useCart } from './cart'
 import { ordersForSession, useOrders } from './orders'
@@ -29,7 +33,19 @@ interface ChatState {
   setDraft: (d: string) => void
   send: (text: string, source?: ChatMessage['source']) => Promise<void>
   choose: (messageId: string, optionId: string) => Promise<void>
-  submitOrder: () => Promise<void>
+  submitOrder: (payment?: Payment) => Promise<void>
+  /** Mock payment in progress (hands-free checkout). */
+  paying: boolean
+  /** Yes on the confirm card: open the payment step. No AI call. */
+  confirmReview: (messageId: string) => void
+  /** No on the confirm card: collapse it and let the guest keep talking. No AI call. */
+  declineReview: (messageId: string) => void
+  /** Mock payment, then the order goes to the kitchen. */
+  payOrder: (method: PayMethod) => Promise<void>
+  /** Yes on a deal card (or typed yes): apply the deal if it still fits. No AI call. */
+  acceptDeal: (messageId: string) => void
+  /** No on a deal card: keep items as they are, never offer it again for them. No AI call. */
+  rejectDeal: (messageId: string) => void
   retry: (messageId: string) => Promise<void>
   syncOrders: (orders: Order[], staff: StaffCall[]) => void
   reset: () => void
@@ -46,16 +62,18 @@ export function etaMinutes(order: Order) {
 }
 
 function buildContext(): AgentContext {
-  const { messages, table } = useChat.getState()
+  const { messages, table, sessionId } = useChat.getState()
   const cart = useCart.getState()
   const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant')
   const choices = lastAssistant?.blocks.find((b): b is Extract<UIBlock, { type: 'choices' }> => b.type === 'choices')
   return {
     lang: lang(),
     table,
-    cart: { lines: cart.lines, editingOrderId: cart.editingOrderId, total: linesTotal(cart.lines) },
+    sessionId,
+    cart: { lines: cart.lines, editingOrderId: cart.editingOrderId, total: orderTotal(cart.lines, cart.deals), deals: cart.deals, declinedDeals: cart.declinedDeals, openOffers: messages.flatMap((m) => m.blocks.flatMap((b) => (b.type === 'deal' && b.state === 'offer' ? [b.dealId] : []))) },
     orders: myOrders(),
-    history: messages.slice(-14),
+    history: messages,
+    awaitingPayment: messages.some((m) => m.blocks.some((b) => b.type === 'review' && b.stage === 'pay' && !b.submittedOrderId)),
     pendingChoices: choices && !choices.selected ? choices.options : undefined,
     now: Date.now(),
   }
@@ -107,6 +125,13 @@ async function execute(calls: ToolCall[], l: Lang): Promise<{ blocks: UIBlock[];
       case 'show_choices':
         blocks.push({ type: 'choices', options: c.args.options })
         break
+      case 'ask_item': {
+        // The AI chose to ask; buttons and prices come from menu data. Nothing missing: just add it.
+        const q = itemQuestion(c.args, l)
+        if (q) blocks.push({ type: 'choices', ...q })
+        else changes.push(cart.add(c.args))
+        break
+      }
       case 'show_order_review':
         blocks.push({ type: 'review' })
         break
@@ -144,8 +169,30 @@ async function execute(calls: ToolCall[], l: Lang): Promise<{ blocks: UIBlock[];
         notes.push(say(l, 'staffCalled'))
         break
       }
+      case 'offer_deal': {
+        const cart = useCart.getState()
+        const fit = fitFor(c.args.dealId, cart.lines, cart.deals)
+        // Code has the last word on price: a deal that doesn't fit or isn't cheaper never shows.
+        if (fit && !blocks.some((b) => b.type === 'deal' && b.dealId === fit.deal.id)) {
+          blocks.push({ type: 'deal', dealId: fit.deal.id, lineIds: fit.lineIds, saving: fit.saving, state: 'offer' })
+        }
+        break
+      }
+      case 'accept_deal': {
+        // Typed yes: apply only a deal whose card the guest has seen; otherwise show the card first.
+        const offered = [...useChat.getState().messages]
+          .reverse()
+          .find((m) => m.blocks.some((b) => b.type === 'deal' && b.dealId === c.args.dealId && b.state === 'offer'))
+        if (offered) useChat.getState().acceptDeal(offered.id)
+        else {
+          const cart = useCart.getState()
+          const fit = fitFor(c.args.dealId, cart.lines, cart.deals)
+          if (fit) blocks.push({ type: 'deal', dealId: fit.deal.id, lineIds: fit.lineIds, saving: fit.saving, state: 'offer' })
+        }
+        break
+      }
       case 'submit_order':
-        // Submission is always a customer tap; ignore model attempts.
+        // Handled in respondTo after the reply is shown, and only once the guest has seen the review.
         break
       case 'select_option':
         break
@@ -156,15 +203,25 @@ async function execute(calls: ToolCall[], l: Lang): Promise<{ blocks: UIBlock[];
 
 function changesBlock(changes: OrderChange[]): UIBlock[] {
   if (!changes.length) return []
-  const { lines, editingOrderId } = useCart.getState()
-  return [{ type: 'changes', changes, total: linesTotal(lines), count: linesCount(lines), editingOrderId }]
+  const { lines, editingOrderId, deals } = useCart.getState()
+  return [{ type: 'changes', changes, total: orderTotal(lines, deals), count: linesCount(lines), editingOrderId }]
 }
 
 let lastDetected: Lang | null = null
 
+/** The guest has seen an unsent order review in the last few assistant messages. */
+function reviewRecentlyShown(): boolean {
+  return useChat
+    .getState()
+    .messages.filter((m) => m.role === 'assistant')
+    .slice(-4)
+    .some((m) => m.blocks.some((b) => b.type === 'review' && !b.submittedOrderId && b.stage !== 'declined'))
+}
+
 async function respondTo(text: string): Promise<void> {
   useChat.setState({ thinking: true })
   const ctx = buildContext()
+  const canSubmit = reviewRecentlyShown()
   try {
     const reply = await agent.respond({ text }, ctx)
 
@@ -193,10 +250,32 @@ async function respondTo(text: string): Promise<void> {
     }
 
     const { blocks, changes, notes } = await execute(reply.toolCalls, reply.lang)
+    const wantsSubmit = reply.toolCalls.some((t) => t.name === 'submit_order') && useCart.getState().lines.length > 0
+    if (wantsSubmit && HANDS_FREE) {
+      // Confirmed after seeing the summary: payment step. Not seen yet: show the Yes/No summary first.
+      const stage = canSubmit ? 'pay' : 'confirm'
+      const i = blocks.findIndex((b) => b.type === 'review')
+      if (i >= 0) blocks[i] = { type: 'review', stage }
+      else blocks.push({ type: 'review', stage })
+    } else if (wantsSubmit && !canSubmit && !blocks.some((b) => b.type === 'review')) {
+      // Asked to send before the guest saw the summary: show it instead, so they confirm with a tap.
+      blocks.push({ type: 'review' })
+    }
+    // After any order change, ask "Is that all?" unless a question or the summary is already up.
+    if (HANDS_FREE && changes.length && useCart.getState().lines.length && !blocks.some((b) => b.type === 'choices' || b.type === 'review')) {
+      blocks.push({ type: 'choices', ...finishQuestion(reply.lang) })
+    }
     const textOut = [reply.text, ...notes.filter((n) => !reply.text.includes(n))].filter(Boolean).join(' ')
-    push({ role: 'assistant', text: textOut, lang: reply.lang, blocks: [...changesBlock(changes), ...blocks], suggestions: reply.suggestions })
+    push({ role: 'assistant', text: textOut, lang: reply.lang, blocks: [...changesBlock(changes), ...blocks], suggestions: reply.suggestions, usage: reply.usage })
+
+    // The AI sends the order itself once the guest confirms the review it showed.
+    if (wantsSubmit && canSubmit && !HANDS_FREE) {
+      useChat.setState({ thinking: false })
+      await useChat.getState().submitOrder()
+    }
   } catch (err) {
     console.error(err)
+    if (err instanceof AgentHttpError) toast({ tone: 'error', text: err.message })
     push({ role: 'assistant', text: say(ctx.lang, 'aiFailed'), lang: ctx.lang, blocks: [{ type: 'error', retryText: text }] })
   } finally {
     useChat.setState({ thinking: false })
@@ -205,13 +284,14 @@ async function respondTo(text: string): Promise<void> {
 
 async function runChoice(messageId: string, optionId: string, echo = true): Promise<void> {
   const msg: ChatMessage | undefined = useChat.getState().messages.find((m: ChatMessage) => m.id === messageId)
-  const block = msg?.blocks.find((b): b is Extract<UIBlock, { type: 'choices' }> => b.type === 'choices')
+  // A reply can hold several questions (fries size and Coke size): use the one with this button.
+  const block = msg?.blocks.find((b): b is Extract<UIBlock, { type: 'choices' }> => b.type === 'choices' && b.options.some((o) => o.id === optionId))
   const option: ChoiceOption | undefined = block?.options.find((o) => o.id === optionId)
   if (!msg || !block || !option || block.selected) return
 
   patchMessage(messageId, (m) => ({
     ...m,
-    blocks: m.blocks.map((b) => (b.type === 'choices' ? { ...b, selected: optionId } : b)),
+    blocks: m.blocks.map((b) => (b === block ? { ...b, selected: optionId } : b)),
   }))
   if (echo) push({ role: 'user', text: option.label, blocks: [], source: 'tap' })
 
@@ -222,8 +302,27 @@ async function runChoice(messageId: string, optionId: string, echo = true): Prom
   await sleep(350)
   try {
     const { blocks, changes, notes } = await execute(option.actions ?? [], l)
+    if (option.next) {
+      // Meal picked without side/drink: ask that next (it adds the meal), or add it if nothing's missing.
+      const q = itemQuestion(option.next, l)
+      if (q) blocks.push({ type: 'choices', ...q })
+      else changes.push(useCart.getState().add(option.next))
+    }
+    // Taps skip the AI, so the deal safety net runs here: a checked cheaper deal gets its Yes / No card.
+    if (HANDS_FREE && changes.length) {
+      const cart = useCart.getState()
+      const open = useChat.getState().messages.flatMap((m) => m.blocks.flatMap((b) => (b.type === 'deal' && b.state === 'offer' ? [b.dealId] : [])))
+      const best = fittingDeals(cart.lines, cart.deals, [...cart.declinedDeals, ...open])[0]
+      if (best) blocks.push({ type: 'deal', dealId: best.deal.id, lineIds: best.lineIds, saving: best.saving, state: 'offer' })
+    }
+    // Other questions from the same reply still open? Let the guest answer those before "Is that all?".
+    const openElsewhere = useChat.getState().messages.some((m) => m.blocks.some((b) => b.type === 'choices' && !b.selected && b !== block && !b.options[0]?.id.startsWith('f_') && m.at >= msg.at))
+    if (HANDS_FREE && !openElsewhere && (option.then === 'finish' || changes.length) && useCart.getState().lines.length && !blocks.some((b) => b.type === 'choices' || b.type === 'review')) {
+      blocks.push({ type: 'choices', ...finishQuestion(l) })
+    }
     const text = [option.reply, ...notes].filter(Boolean).join(' ')
     push({ role: 'assistant', text, lang: l, blocks: [...changesBlock(changes), ...blocks] })
+    if (option.focus) setTimeout(() => document.querySelector<HTMLTextAreaElement>('#composer')?.focus(), 50)
   } catch (err) {
     console.error(err)
     push({ role: 'assistant', text: say(l, 'aiFailed'), lang: l, blocks: [{ type: 'error' }] })
@@ -261,7 +360,52 @@ export const useChat = create<ChatState>()(
 
       choose: (messageId, optionId) => runChoice(messageId, optionId, true),
 
-      submitOrder: async () => {
+      paying: false,
+
+      confirmReview: (messageId) =>
+        patchMessage(messageId, (m) => ({ ...m, blocks: m.blocks.map((b) => (b.type === 'review' && !b.submittedOrderId ? { ...b, stage: 'pay' } : b)) })),
+
+      declineReview: (messageId) => {
+        patchMessage(messageId, (m) => ({ ...m, blocks: m.blocks.map((b) => (b.type === 'review' && !b.submittedOrderId ? { ...b, stage: 'declined' } : b)) }))
+        document.querySelector<HTMLTextAreaElement>('#composer')?.focus()
+      },
+
+      acceptDeal: (messageId) => {
+        const msg = get().messages.find((m) => m.id === messageId)
+        const block = msg?.blocks.find((b): b is Extract<UIBlock, { type: 'deal' }> => b.type === 'deal' && b.state === 'offer')
+        if (!block) return
+        const cart = useCart.getState()
+        const fit = fitFor(block.dealId, cart.lines, cart.deals)
+        if (fit) cart.applyDeal({ dealId: fit.deal.id, lineIds: fit.lineIds })
+        patchMessage(messageId, (m) => ({
+          ...m,
+          blocks: m.blocks.map((b) => (b === block ? { ...b, state: fit ? 'accepted' : 'declined', saving: fit?.saving ?? b.saving, lineIds: fit?.lineIds ?? b.lineIds } : b)),
+        }))
+      },
+
+      rejectDeal: (messageId) => {
+        const msg = get().messages.find((m) => m.id === messageId)
+        const block = msg?.blocks.find((b): b is Extract<UIBlock, { type: 'deal' }> => b.type === 'deal' && b.state === 'offer')
+        if (!block) return
+        useCart.getState().declineDeal({ dealId: block.dealId, lineIds: block.lineIds })
+        patchMessage(messageId, (m) => ({ ...m, blocks: m.blocks.map((b) => (b === block ? { ...b, state: 'declined' } : b)) }))
+      },
+
+      payOrder: async (method) => {
+        const { lines, deals } = useCart.getState()
+        if (!lines.length || get().paying || get().submitting) return
+        set({ paying: true })
+        try {
+          await sleep(1800)
+          const payment: Payment = { method, amount: orderTotal(lines, deals), paidAt: Date.now(), ref: `MOCK-${uid('').slice(-6).toUpperCase()}` }
+          set({ paying: false })
+          await get().submitOrder(payment)
+        } finally {
+          set({ paying: false })
+        }
+      },
+
+      submitOrder: async (payment) => {
         const cart = useCart.getState()
         if (!cart.lines.length || get().submitting) return
         const l = lang()
@@ -291,7 +435,8 @@ export const useChat = create<ChatState>()(
             }
             return
           }
-          const order = await orderService.submit({ table, sessionId, lines: cart.lines, note: cart.note, lang: l })
+          const deals = activeDeals(cart.lines, cart.deals).fits.map((f) => ({ dealId: f.deal.id, name: DEAL_MAP[f.deal.id].name, saving: f.saving, lineIds: f.lineIds }))
+          const order = await orderService.submit({ table, sessionId, lines: cart.lines, note: cart.note, lang: l, payment, deals })
           set((s) => ({ lastStatuses: { ...s.lastStatuses, [order.id]: 'new' } }))
           useCart.getState().finishEdit()
           markReviewsSubmitted(order.id)

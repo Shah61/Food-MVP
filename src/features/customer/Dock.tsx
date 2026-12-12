@@ -3,7 +3,8 @@ import { AnimatePresence, motion } from 'motion/react'
 import { ArrowUp, ChefHat, ChevronRight, Mic, Square } from 'lucide-react'
 import { FoodImage, Price } from '@/components/ui/primitives'
 import { cn } from '@/lib/cn'
-import { linesCount, linesTotal } from '@/lib/pricing'
+import { linesCount } from '@/lib/pricing'
+import { orderTotal } from '@/lib/deals'
 import { listen, speechSupported, stopSpeaking } from '@/lib/speech'
 import { useCart } from '@/store/cart'
 import { etaMinutes, useChat } from '@/store/chat'
@@ -12,6 +13,7 @@ import { useSettings, useT } from '@/store/settings'
 import { useUi } from '@/store/ui'
 import { toast } from '@/store/toasts'
 import type { StringKey } from '@/i18n/strings'
+import { HANDS_FREE } from '@/lib/mode'
 
 function Suggestions() {
   const messages = useChat((s) => s.messages)
@@ -50,6 +52,7 @@ function Suggestions() {
 function OrderTray() {
   const t = useT()
   const lines = useCart((s) => s.lines)
+  const deals = useCart((s) => s.deals)
   const version = useCart((s) => s.version)
   const editing = useCart((s) => s.editingOrderId)
   const sessionId = useChat((s) => s.sessionId)
@@ -87,7 +90,8 @@ function OrderTray() {
   return (
     <motion.button
       type="button"
-      onClick={() => openSheet('review')}
+      onClick={() => !HANDS_FREE && openSheet('review')}
+      disabled={HANDS_FREE}
       initial={{ y: 30, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
       className="@container w-full rounded-[22px] bg-ink text-left text-cream shadow-float"
@@ -102,12 +106,14 @@ function OrderTray() {
         <p className="text-[0.85rem] text-cream/65">
           {editingOrder ? t('tray.editing', { num: editingOrder.number }) : count === 1 ? t('tray.item') : t('tray.items', { n: count })}
         </p>
-        <Price value={linesTotal(lines)} className="text-[1.3rem]" />
+        <Price value={orderTotal(lines, deals)} className="text-[1.3rem]" />
       </div>
-      <span className={cn('ml-auto inline-flex min-h-12 min-w-0 flex-1 items-center justify-center gap-1 rounded-2xl px-3 text-[1rem] font-bold', editingOrder ? 'bg-gold text-ink' : 'bg-red text-white')}>
-        <span className="truncate">{t('tray.review')}</span>
-        <ChevronRight className="size-5 shrink-0" />
-      </span>
+      {!HANDS_FREE && (
+        <span className={cn('ml-auto inline-flex min-h-12 min-w-0 flex-1 items-center justify-center gap-1 rounded-2xl px-3 text-[1rem] font-bold', editingOrder ? 'bg-gold text-ink' : 'bg-red text-white')}>
+          <span className="truncate">{t('tray.review')}</span>
+          <ChevronRight className="size-5 shrink-0" />
+        </span>
+      )}
       </span>
     </motion.button>
   )
@@ -213,6 +219,7 @@ function Composer() {
       ) : draft.trim() ? (
         <button
           type="submit"
+          data-send
           disabled={thinking}
           aria-label={t('composer.send')}
           className="grid size-12 shrink-0 place-items-center rounded-full bg-ink text-cream transition active:scale-90 disabled:opacity-50"

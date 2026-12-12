@@ -30,6 +30,8 @@ export interface Order {
   lang: Lang
   amendments: Amendment[]
   cancelAcknowledged?: boolean
+  payment?: Payment
+  deals?: OrderDeal[]
   /** Kitchen-side checklist of finished line ids. */
   checked: string[]
 }
@@ -44,12 +46,32 @@ export interface StaffCall {
   ackAt?: number
 }
 
+export type PayMethod = 'duitnow' | 'card' | 'ewallet'
+
+/** Mock payment, taken before the order reaches the kitchen. */
+export interface Payment {
+  method: PayMethod
+  amount: number
+  paidAt: number
+  ref: string
+}
+
 export interface OrderDraft {
   table: string
   sessionId: string
   lines: LineItem[]
   note?: string
   lang: Lang
+  payment?: Payment
+  deals?: OrderDeal[]
+}
+
+/** A deal the guest accepted, as sent to the kitchen. */
+export interface OrderDeal {
+  dealId: string
+  name: string
+  saving: number
+  lineIds: string[]
 }
 
 export interface OrderDb {

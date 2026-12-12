@@ -11,6 +11,7 @@ import { buildLine, useCart } from '@/store/cart'
 import { useSettings, useT } from '@/store/settings'
 import { useUi } from '@/store/ui'
 import { addFromUi } from '../cartActions'
+import { HANDS_FREE } from '@/lib/mode'
 
 type ProductsBlock = Extract<UIBlock, { type: 'products' }>
 
@@ -139,6 +140,22 @@ function ModeToggle({ p, mode, setMode }: { p: Product; mode: LineMode; setMode:
   )
 }
 
+/** Hands-free card footer: prices to look at, no ordering controls. */
+function ViewPrice({ p }: { p: Product }) {
+  const t = useT()
+  if (p.wasPrice) return null
+  return (
+    <div className="mt-auto flex flex-wrap items-baseline gap-x-3 gap-y-1">
+      <Price value={p.price} className="text-[1.25rem]" />
+      {p.meal && !p.meal.only && (
+        <span className="text-[0.85rem] text-muted">
+          {t('card.meal')} RM{p.meal.price.toFixed(2)}
+        </span>
+      )}
+    </div>
+  )
+}
+
 /** Carousel card — the main recommendation unit. */
 export function ProductCard({ productId, preset = {}, note, wide }: { productId: string; preset?: Partial<AddItemArgs>; note?: string; wide?: boolean }) {
   const t = useT()
@@ -160,7 +177,7 @@ export function ProductCard({ productId, preset = {}, note, wide }: { productId:
         <FoodImage productId={p.id} className={wide ? 'h-[13rem]' : 'h-[10.5rem]'} imgClassName="p-3" imgRef={(el) => (imgRef.current = el)} />
         <Tags p={p} />
         <InCartBadge productId={p.id} />
-        {!p.soldOut && (
+        {!p.soldOut && !HANDS_FREE && (
           <button
             type="button"
             onClick={() => openItem({ productId: p.id, preset: { ...preset, mode: s.mode, quantity: s.qty } })}
@@ -193,6 +210,9 @@ export function ProductCard({ productId, preset = {}, note, wide }: { productId:
             </p>
           )}
         </div>
+        {HANDS_FREE ? (
+          <ViewPrice p={p} />
+        ) : (
         <div className="mt-auto space-y-2.5">
           <ModeToggle p={p} mode={s.mode} setMode={s.setMode} />
           <div className="flex items-center gap-2">
@@ -200,6 +220,7 @@ export function ProductCard({ productId, preset = {}, note, wide }: { productId:
             <AddButton onClick={() => s.add(imgRef.current)} price={s.price} qty={s.qty} justAdded={s.justAdded} disabled={p.soldOut} compact />
           </div>
         </div>
+        )}
       </div>
     </article>
   )
@@ -217,7 +238,7 @@ export function CompactCard({ productId, preset = {} }: { productId: string; pre
   const price = unitPrice(buildLine({ ...args, quantity: 1 }))
   return (
     <div data-product={productId} className="relative flex flex-col overflow-hidden rounded-[22px] border border-line bg-paper shadow-card">
-      <button type="button" onClick={() => openItem({ productId, preset })} className="flex flex-1 flex-col justify-start text-left" disabled={p.soldOut}>
+      <button type="button" onClick={() => openItem({ productId, preset })} className="flex flex-1 flex-col justify-start text-left" disabled={p.soldOut || HANDS_FREE}>
         <FoodImage productId={p.id} className="h-[7.2rem]" imgClassName="p-2" imgRef={(el) => (imgRef.current = el)} />
         <div className="px-3 pt-2">
           <p className="text-[0.95rem] font-bold leading-tight [overflow-wrap:anywhere]">{p.name}</p>
@@ -230,7 +251,7 @@ export function CompactCard({ productId, preset = {} }: { productId: string; pre
         <Price value={price} className="text-[1.05rem]" />
         {p.soldOut ? (
           <span className="rounded-full bg-ink px-2 py-1 text-[0.72rem] font-bold text-cream">{t('card.soldOut')}</span>
-        ) : (
+        ) : HANDS_FREE ? null : (
           <button
             type="button"
             data-add

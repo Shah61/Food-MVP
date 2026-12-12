@@ -107,3 +107,37 @@ export interface LineItem {
   modifiers: string[]
   note?: string
 }
+
+/**
+ * A deal any vendor can describe in data: a price for a set of picks.
+ * Fixed bundle: slots with one item each. Mix & match: { pick: 2, from: [...] }.
+ * Meal: main + one side + one drink. Buy 1 free 1: { pick: 2, from: [X] } at X's price.
+ */
+export interface DealSlot {
+  pick: number
+  /** Product ids that can fill this slot. */
+  from: string[]
+  /** How the item must be ordered. Default 'alacarte'. */
+  mode?: LineMode
+  /** Required size for sized items or meals. Default: any. */
+  size?: Size
+  /** Extra charge when a given product fills the slot (premium drink in a meal). */
+  upcharge?: Record<string, number>
+}
+
+export interface Deal {
+  id: string
+  name: string
+  price: number
+  slots: DealSlot[]
+  /** Product id whose photo represents the deal. */
+  image: string
+  /** Made-up demo deal, not a real promotion. */
+  demo?: boolean
+}
+
+/** A deal the guest said yes to, tied to the cart lines it covers. */
+export interface AppliedDeal {
+  dealId: string
+  lineIds: string[]
+}

@@ -86,6 +86,7 @@ function normaliseCall(name: string, args: Record<string, unknown>): ToolCall | 
     case 'clear_order':
     case 'show_products':
     case 'show_order_review':
+    case 'submit_order':
     case 'show_order_status':
     case 'edit_submitted_order':
     case 'cancel_submitted_order':

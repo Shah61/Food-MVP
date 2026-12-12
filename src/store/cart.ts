@@ -1,11 +1,13 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
-import { getProduct } from '@/data/menu'
-import type { LineItem } from '@/data/types'
+import type { AppliedDeal, LineItem } from '@/data/types'
+import { activeDeals, dealKey, orderTotal } from '@/lib/deals'
 import type { AddItemArgs, LinePatch, OrderChange } from '@/ai/types'
 import type { Order } from '@/services/orderTypes'
 import { uid } from '@/lib/id'
-import { linesCount, linesTotal, normaliseLine, sameConfig } from '@/lib/pricing'
+import { linesCount, normaliseLine, sameConfig } from '@/lib/pricing'
+import { applyPatch, buildLine } from '@/lib/lines'
+export { buildLine }
 
 export interface CartSnapshot {
   lines: LineItem[]
@@ -17,6 +19,12 @@ export interface CartSnapshot {
 
 interface CartState extends CartSnapshot {
   aliases: Record<string, string>
+  /** Deals the guest said yes to. */
+  deals: AppliedDeal[]
+  /** Deal offers the guest said no to (dealKey), so they aren't offered again. */
+  declinedDeals: string[]
+  applyDeal: (deal: AppliedDeal) => void
+  declineDeal: (deal: AppliedDeal) => void
   /** Bumps on every change so the tray can animate. */
   version: number
   add: (args: AddItemArgs) => OrderChange
@@ -32,48 +40,6 @@ interface CartState extends CartSnapshot {
   resolve: (id: string) => string
 }
 
-export function buildLine(args: AddItemArgs): LineItem {
-  const p = getProduct(args.productId)
-  return normaliseLine({
-    id: args.lineId ?? uid('l_'),
-    productId: args.productId,
-    qty: Math.max(1, Math.round(args.quantity ?? 1)),
-    mode: args.mode ?? (p.meal?.only ? 'meal' : 'alacarte'),
-    size: args.size,
-    drinkId: args.drinkId,
-    sideId: args.sideId,
-    flavour: args.flavour,
-    modifiers: args.modifiers ?? [],
-    note: args.note,
-  })
-}
-
-function applyPatch(line: LineItem, patch: LinePatch): LineItem {
-  const next: LineItem = { ...line, modifiers: [...line.modifiers] }
-  if (patch.mode) next.mode = patch.mode
-  if (patch.size) next.size = patch.size
-  if (patch.drinkId) {
-    next.drinkId = patch.drinkId
-    if (next.mode !== 'meal' && getProduct(line.productId).meal) next.mode = 'meal'
-  }
-  if (patch.sideId) {
-    next.sideId = patch.sideId
-    if (next.mode !== 'meal' && getProduct(line.productId).meal) next.mode = 'meal'
-  }
-  if (patch.flavour) next.flavour = patch.flavour
-  if (patch.addModifiers) next.modifiers = [...new Set([...next.modifiers, ...patch.addModifiers])]
-  if (patch.removeModifiers) next.modifiers = next.modifiers.filter((m) => !patch.removeModifiers!.includes(m))
-  if (patch.quantity != null) next.qty = Math.max(0, Math.round(patch.quantity))
-  if (patch.note != null) next.note = patch.note || undefined
-  // Leaving meal mode for a sized item resets to the item's own size.
-  if (patch.mode === 'alacarte') {
-    delete next.drinkId
-    delete next.sideId
-    next.size = undefined
-  }
-  return next.qty === 0 ? next : normaliseLine(next)
-}
-
 export const useCart = create<CartState>()(
   persist(
     (set, get) => ({
@@ -81,6 +47,16 @@ export const useCart = create<CartState>()(
       note: '',
       aliases: {},
       version: 0,
+      deals: [],
+      declinedDeals: [],
+
+      applyDeal: (deal) => {
+        // Keep only deals that still fit, then add this one.
+        const still = activeDeals(get().lines, get().deals).fits.map((f) => ({ dealId: f.deal.id, lineIds: f.lineIds }))
+        set({ deals: [...still, deal], version: get().version + 1 })
+      },
+
+      declineDeal: (deal) => set({ declinedDeals: [...new Set([...get().declinedDeals, dealKey(deal.dealId, deal.lineIds)])] }),
 
       resolve: (id) => get().aliases[id] ?? id,
 
@@ -167,7 +143,7 @@ export const useCart = create<CartState>()(
 
       clear: () => {
         const removed = get().lines.map<OrderChange>((l) => ({ kind: 'removed', line: l, qty: l.qty }))
-        set({ lines: [], note: get().editingOrderId ? get().note : '', version: get().version + 1 })
+        set({ lines: [], deals: [], note: get().editingOrderId ? get().note : '', version: get().version + 1 })
         return removed
       },
 
@@ -184,7 +160,7 @@ export const useCart = create<CartState>()(
         }),
 
       finishEdit: () =>
-        set({ lines: [], note: '', editingOrderId: undefined, editingBaseline: undefined, editingBaseNote: undefined, aliases: {}, version: get().version + 1 }),
+        set({ lines: [], deals: [], declinedDeals: [], note: '', editingOrderId: undefined, editingBaseline: undefined, editingBaseNote: undefined, aliases: {}, version: get().version + 1 }),
 
       snapshot: () => {
         const { lines, note, editingOrderId, editingBaseline, editingBaseNote } = get()
@@ -203,12 +179,14 @@ export const useCart = create<CartState>()(
         editingBaseline: s.editingBaseline,
         editingBaseNote: s.editingBaseNote,
         aliases: s.aliases,
+        deals: s.deals,
+        declinedDeals: s.declinedDeals,
       }),
     },
   ),
 )
 
-export const cartTotal = () => linesTotal(useCart.getState().lines)
+export const cartTotal = () => orderTotal(useCart.getState().lines, useCart.getState().deals)
 export const cartCount = () => linesCount(useCart.getState().lines)
 
 /** Has the cart diverged from the order being edited? */

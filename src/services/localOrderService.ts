@@ -1,5 +1,5 @@
 import { uid, sleep } from '@/lib/id'
-import { kitchenLine, linesTotal, normaliseLine, sameConfig } from '@/lib/pricing'
+import { kitchenLine, linesTotal, normaliseLine, round, sameConfig } from '@/lib/pricing'
 import type { LineItem } from '@/data/types'
 import {
   OrderError,
@@ -45,7 +45,11 @@ const L = (productId: string, rest: Partial<LineItem> = {}): LineItem =>
 
 const STALE_AFTER = 3 * 60 * 60_000
 
+/** Sample tickets make the kitchen look busy in demos; a real LLM prototype starts empty. */
+const SAMPLE_TICKETS = import.meta.env.VITE_AI_PROVIDER !== 'openrouter'
+
 function seedOrders(): OrderDb {
+  if (!SAMPLE_TICKETS) return { orders: [], staffCalls: [], counter: 100 }
   const now = Date.now()
   const mk = (
     number: string,
@@ -185,7 +189,7 @@ export class LocalOrderService implements OrderService {
         sessionId: draft.sessionId,
         lines: draft.lines,
         note: draft.note?.trim() || undefined,
-        total: linesTotal(draft.lines),
+        total: round(linesTotal(draft.lines) - (draft.deals ?? []).reduce((n, d) => n + d.saving, 0)),
         status: 'new',
         createdAt: now,
         updatedAt: now,
@@ -193,6 +197,8 @@ export class LocalOrderService implements OrderService {
         lang: draft.lang,
         amendments: [],
         checked: [],
+        payment: draft.payment,
+        deals: draft.deals?.length ? draft.deals : undefined,
       }
       db.orders.push(created)
     })

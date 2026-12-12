@@ -1,5 +1,5 @@
 import type { Lang } from '@/data/types'
-import { PRODUCTS } from '@/data/menu'
+import { PRODUCTS } from '../../data/menu'
 import { ENGLISH_MARKERS, MALAY_MARKERS } from './lexicon'
 import { blank, findAll, normalise } from './text'
 
