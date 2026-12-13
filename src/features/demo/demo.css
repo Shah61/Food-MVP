@@ -1,0 +1,635 @@
+/* Live demo: a quiet, warm stage for two real screens and the order that travels between them.
+   Everything is in rem, and the root size grows with large displays, so a meeting-room screen
+   gets bigger type instead of more empty space. */
+
+html.demo-root {
+  font-size: clamp(16px, min(0.5vw + 9.6px, 1.9vh), 19px);
+}
+
+.dm {
+  --dm-line: var(--color-sand-300);
+  --dm-pad: clamp(1rem, 2.2vw, 2.5rem);
+  --dm-bezel: #171614;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 34rem;
+  background: var(--color-sand-100);
+  color: var(--color-ink);
+}
+
+/* ── Top bar ── */
+.dm-bar {
+  position: relative;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-shrink: 0;
+  height: 3.75rem;
+  padding-inline: var(--dm-pad);
+  border-bottom: 1px solid var(--dm-line);
+}
+.dm-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  border-radius: 0.6rem;
+  font-family: var(--font-display);
+  font-size: 1.06rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.dm-crumb {
+  padding-left: 1rem;
+  border-left: 1px solid var(--dm-line);
+  color: var(--color-muted);
+  font-size: 0.92rem;
+  line-height: 1.25rem;
+  white-space: nowrap;
+}
+.dm-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-left: auto;
+  min-width: 0;
+}
+.dm-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  height: 2.5rem;
+  padding: 0 0.95rem;
+  border-radius: 999px;
+  color: var(--color-ink-2);
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.dm-btn:hover:not(:disabled) {
+  background: var(--color-sand-200);
+}
+.dm-btn:disabled {
+  opacity: 0.45;
+}
+.dm-btn-primary {
+  padding: 0 1.15rem;
+  background: var(--color-ink);
+  color: var(--color-paper);
+}
+.dm-btn-primary:hover:not(:disabled) {
+  background: var(--color-ink-2);
+}
+.dm-btn-icon {
+  width: 2.5rem;
+  padding: 0;
+}
+.dm-table {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-ink-2);
+}
+.dm-table select {
+  height: 2.5rem;
+  padding: 0 2rem 0 0.95rem;
+  border: 1px solid var(--dm-line);
+  border-radius: 999px;
+  background: transparent;
+  font-size: 0.9rem;
+  font-weight: 600;
+  appearance: none;
+  cursor: pointer;
+}
+.dm-table select:hover:not(:disabled) {
+  background: var(--color-sand-200);
+}
+.dm-table select:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.dm-table svg {
+  position: absolute;
+  right: 0.8rem;
+  pointer-events: none;
+}
+
+/* A running example replaces the Play button: title, step and a way out. */
+.dm-run {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  height: 2.5rem;
+  padding-left: 0.9rem;
+  border: 1px solid var(--dm-line);
+  border-radius: 999px;
+  background: var(--color-sand-50);
+}
+.dm-run-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--color-red);
+  animation: dm-blink 1.6s ease-in-out infinite;
+}
+.dm-run-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.dm-run-step {
+  flex-shrink: 0;
+  color: var(--color-muted);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+}
+.dm-run-bar {
+  position: relative;
+  width: 4.5rem;
+  height: 3px;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--color-sand-300);
+}
+.dm-run-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--color-ink);
+  transition: width 0.5s var(--ease-out-quint);
+}
+.dm-run .dm-btn {
+  height: calc(2.5rem - 2px);
+}
+@keyframes dm-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* ── Menus ── */
+.dm-pop {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  z-index: 60;
+  width: min(25rem, calc(100vw - 1.5rem));
+  padding: 0.4rem;
+  border: 1px solid var(--dm-line);
+  border-radius: 1rem;
+  background: var(--color-sand-50);
+  box-shadow: 0 1.5rem 3rem -1.5rem rgb(46 36 20 / 0.32);
+  transform-origin: top right;
+}
+.dm-pop-examples {
+  width: min(27rem, calc(100vw - 1.5rem));
+}
+.dm-pop-head {
+  padding: 0.6rem 0.75rem 0.5rem;
+  color: var(--color-muted);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+.dm-pop-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.15rem 0.75rem;
+  width: 100%;
+  padding: 0.65rem 0.75rem;
+  border-radius: 0.7rem;
+  text-align: left;
+}
+.dm-pop-item:hover:not(:disabled),
+.dm-pop-row:hover {
+  background: var(--color-sand-200);
+}
+.dm-pop-title {
+  font-size: 0.98rem;
+  font-weight: 600;
+}
+.dm-pop-lang {
+  align-self: center;
+  color: var(--color-muted);
+  font-size: 0.78rem;
+}
+.dm-pop-line {
+  grid-column: 1 / -1;
+  color: var(--color-muted);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+.dm-pop-label {
+  padding: 0.55rem 0.75rem 0.3rem;
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.dm-pop-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  border-radius: 0.7rem;
+  font-size: 0.92rem;
+  font-weight: 500;
+  text-align: left;
+}
+.dm-pop-row svg {
+  flex-shrink: 0;
+  color: var(--color-muted);
+}
+.dm-pop hr {
+  margin: 0.35rem 0.5rem;
+  border: 0;
+  border-top: 1px solid var(--dm-line);
+}
+.dm-pop-tables {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35rem;
+  padding: 0 0.4rem 0.4rem;
+}
+.dm-pop-tables button {
+  min-height: 2.5rem;
+  border: 1px solid var(--dm-line);
+  border-radius: 0.7rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.dm-pop-tables button[aria-pressed='true'] {
+  border-color: var(--color-ink);
+  background: var(--color-ink);
+  color: var(--color-paper);
+}
+
+/* ── Stage: caption row, then the two screens with the wire between them ── */
+.dm-stage {
+  --phone-w: clamp(23.5rem, calc((100dvh - 9.5rem) * 0.5), 26rem);
+  --link-w: clamp(4.5rem, 6.5vw, 8.5rem);
+  display: grid;
+  flex: 1;
+  grid-template-columns: var(--phone-w) var(--link-w) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  row-gap: 0.9rem;
+  width: 100%;
+  max-width: 120rem;
+  min-height: 0;
+  margin: 0 auto;
+  padding: 1.25rem var(--dm-pad) var(--dm-pad);
+}
+.dm-cap {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  min-width: 0;
+  color: var(--color-muted);
+  font-size: 1rem;
+  line-height: 1.35;
+}
+.dm-cap strong {
+  color: var(--color-ink);
+  font-weight: 650;
+}
+.dm-cap-guest {
+  grid-column: 1;
+}
+.dm-cap-kitchen {
+  grid-column: 3;
+}
+.dm-num {
+  flex-shrink: 0;
+  color: var(--color-faint);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+}
+.dm-cap-link {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.3rem;
+  margin-left: auto;
+  border-radius: 0.4rem;
+  color: var(--color-ink-2);
+  font-size: 0.88rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.dm-cap-link:hover {
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.dm-device {
+  position: relative;
+  grid-row: 2;
+  min-height: 0;
+  padding: 0.5rem;
+  background: var(--dm-bezel);
+  box-shadow:
+    0 1px 1px rgb(23 22 20 / 0.06),
+    0 1.75rem 3.5rem -1.75rem rgb(62 48 24 / 0.32);
+}
+.dm-screen {
+  height: 100%;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--color-cream);
+}
+.dm-screen iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.dm-phone {
+  grid-column: 1;
+  border-radius: 2.9rem;
+}
+.dm-phone > .dm-screen {
+  border-radius: 2.4rem;
+}
+.dm-kds {
+  grid-column: 3;
+  border-radius: 1.5rem;
+}
+.dm-kds > .dm-screen {
+  display: flex;
+  flex-direction: column;
+  border-radius: 1rem;
+  background: var(--color-sand-200);
+}
+
+/* The kitchen screen's own top line: what it is, that it's live, and the time. */
+.dm-kds-head {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-shrink: 0;
+  height: 3.25rem;
+  padding: 0 1.1rem;
+  border-bottom: 1px solid var(--dm-line);
+  background: var(--color-sand-50);
+}
+.dm-kds-mark {
+  display: grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 0.45rem;
+  background: var(--color-red);
+  color: var(--color-gold);
+}
+.dm-kds-name {
+  font-size: 0.95rem;
+  font-weight: 650;
+}
+.dm-kds-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--color-muted);
+  font-size: 0.82rem;
+}
+.dm-kds-live i {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--color-green);
+  box-shadow: 0 0 0 3px rgb(29 122 75 / 0.14);
+}
+.dm-kds-clock {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The wire: a quiet dashed line. Orders travel along it to the kitchen; status updates travel back. */
+.dm-link {
+  position: relative;
+  z-index: 5;
+  grid-row: 2;
+  grid-column: 2;
+}
+.dm-wire,
+.dm-trace {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+}
+.dm-wire {
+  border-top: 1.5px dashed var(--color-sand-400);
+}
+.dm-wire::before,
+.dm-wire::after {
+  content: '';
+  position: absolute;
+  top: -4.75px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-sand-400);
+}
+.dm-wire::before {
+  left: -4px;
+}
+.dm-wire::after {
+  right: -4px;
+}
+.dm-trace {
+  height: 1.5px;
+  margin-top: -1.5px;
+  background: var(--color-ink);
+}
+.dm-trace.is-cancel,
+.dm-trace.is-help {
+  background: var(--color-red);
+}
+.dm-trace.is-update {
+  background: var(--color-amber);
+}
+.dm-trace.is-ready {
+  background: var(--color-green);
+}
+.dm-trace.is-preparing {
+  background: var(--color-gold-deep);
+}
+.dm-chip {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  translate: -50% -50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  height: 2.1rem;
+  padding: 0 0.85rem;
+  border-radius: 999px;
+  background: var(--color-ink);
+  color: var(--color-paper);
+  box-shadow: 0 0.6rem 1.25rem -0.6rem rgb(23 22 20 / 0.5);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.dm-chip i {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--color-paper);
+}
+.dm-chip.is-update {
+  background: var(--color-amber);
+}
+.dm-chip.is-cancel,
+.dm-chip.is-help {
+  background: var(--color-red);
+}
+.dm-chip.is-preparing,
+.dm-chip.is-ready,
+.dm-chip.is-completed,
+.dm-chip.is-back {
+  border: 1px solid var(--dm-line);
+  background: var(--color-sand-50);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
+}
+.dm-chip.is-preparing i {
+  background: var(--color-gold-deep);
+}
+.dm-chip.is-ready i {
+  background: var(--color-green);
+}
+.dm-chip.is-completed i,
+.dm-chip.is-back i {
+  background: var(--color-faint);
+}
+
+/* Small-screen view switch (hidden on desktop) */
+.dm-tabs {
+  display: none;
+}
+.dm-show-sm {
+  display: none;
+}
+
+/* ── Narrow screens: one view at a time ── */
+@media (max-width: 899px) {
+  html.demo-root {
+    font-size: 16px;
+  }
+  .dm-bar {
+    gap: 0.6rem;
+    height: 3.5rem;
+  }
+  .dm-brand-name,
+  .dm-hide-sm {
+    display: none;
+  }
+  .dm-show-sm {
+    display: revert;
+  }
+  .dm-crumb {
+    padding-left: 0.6rem;
+  }
+  .dm-run {
+    gap: 0.5rem;
+    padding-left: 0.75rem;
+  }
+  .dm-run-bar,
+  .dm-run-step {
+    display: none;
+  }
+  .dm-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.25rem;
+    flex-shrink: 0;
+    margin: 0.75rem 0.75rem 0;
+    padding: 0.25rem;
+    border-radius: 0.9rem;
+    background: var(--color-sand-200);
+  }
+  .dm-tabs button {
+    position: relative;
+    min-height: 2.6rem;
+    border-radius: 0.7rem;
+    color: var(--color-muted);
+    font-size: 0.92rem;
+    font-weight: 600;
+  }
+  .dm-tabs button[aria-selected='true'] {
+    background: var(--color-sand-50);
+    color: var(--color-ink);
+    box-shadow: 0 1px 2px rgb(23 22 20 / 0.08);
+  }
+  .dm-tabs i {
+    position: absolute;
+    top: 0.6rem;
+    margin-left: 0.3rem;
+    width: 0.45rem;
+    height: 0.45rem;
+    border-radius: 50%;
+    background: var(--color-red);
+  }
+  .dm-stage {
+    position: relative;
+    display: block;
+    padding: 0;
+  }
+  .dm-cap,
+  .dm-link {
+    display: none;
+  }
+  .dm-device {
+    position: absolute;
+    inset: 0.75rem;
+    padding: 0;
+    border-radius: 1.25rem;
+    background: none;
+    box-shadow: none;
+  }
+  .dm-device > .dm-screen {
+    border: 1px solid var(--dm-line);
+    border-radius: 1.25rem;
+  }
+  .dm-stage[data-view='guest'] .dm-kds,
+  .dm-stage[data-view='kitchen'] .dm-phone {
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+
+@media (max-width: 420px) {
+  .dm-crumb {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dm-run-dot {
+    animation: none;
+  }
+  .dm-run-bar > span {
+    transition: none;
+  }
+}

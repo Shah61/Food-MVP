@@ -50,7 +50,7 @@ export function Sheet({
   return (
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-x-0 top-0 flex h-[var(--app-h,100dvh)] items-end justify-center" style={{ zIndex: z }} role="dialog" aria-modal="true">
+        <div className="guest-sheet-overlay fixed inset-x-0 top-0 flex h-[var(--app-h,100dvh)] items-end justify-center" style={{ zIndex: z }} role="dialog" aria-modal="true">
           <motion.div
             className="absolute inset-0 bg-ink/45"
             initial={{ opacity: 0 }}
@@ -60,7 +60,8 @@ export function Sheet({
           />
           <motion.div
             className={cn(
-              'relative flex w-full max-w-[560px] flex-col overflow-hidden rounded-t-[30px] bg-cream shadow-float',
+              'guest-sheet relative flex w-full max-w-[560px] flex-col overflow-hidden rounded-t-[30px] bg-cream shadow-float',
+              full && 'guest-sheet-full',
               full ? 'h-[calc(var(--app-h,100dvh)*0.94)]' : 'max-h-[calc(var(--app-h,100dvh)*0.92)]',
             )}
             initial={{ y: '100%' }}
@@ -88,7 +89,7 @@ export function Sheet({
                     type="button"
                     onClick={onClose}
                     aria-label={closeLabel}
-                    className="grid size-11 shrink-0 place-items-center rounded-full bg-paper text-ink shadow-card transition active:scale-95"
+                    className="grid size-11 shrink-0 place-items-center rounded-full border border-line bg-paper text-ink transition active:scale-95"
                   >
                     <X className="size-5" strokeWidth={2.4} />
                   </button>

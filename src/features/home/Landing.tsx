@@ -1,14 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { motion, MotionConfig } from 'motion/react'
-import QRCode from 'qrcode'
 import {
   ArrowRight,
   ArrowUpRight,
   Check,
   ChefHat,
   Hand,
-  Mic,
+  Languages as LanguagesIcon,
+  MessageCircle,
   MonitorPlay,
   PencilLine,
   Play,
@@ -28,6 +28,8 @@ import { buildLine } from '@/store/cart'
 import { applyDocumentSettings } from '@/store/settings'
 import { SCENARIOS } from '@/features/demo/scenarios'
 import { HeroStage } from './HeroStage'
+import { TableCodeCard, EXAMPLE_TABLES } from '@/features/tables/TableCodes'
+import './home.css'
 import { ProductMark, Wordmark } from './marks'
 
 const TABLE = '12'
@@ -82,7 +84,7 @@ export function Landing() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="min-h-dvh overflow-x-clip bg-cream text-ink">
+      <div className="home-page min-h-dvh overflow-x-clip bg-cream text-ink">
         <Nav />
         <Hero />
         <Proof />
@@ -113,7 +115,7 @@ function Nav() {
     ['How it works', '#how'],
     ['Languages', '#languages'],
     ['Kitchen', '#kitchen'],
-    ['Developers', '#developers'],
+    ['Table QR codes', '#tables'],
   ]
   return (
     <header className={cn('sticky top-0 z-40 border-b transition-colors duration-300', scrolled ? 'border-line bg-cream shadow-[0_6px_20px_-16px_rgb(39_37_31/0.5)]' : 'border-transparent bg-cream')}>
@@ -149,26 +151,25 @@ function Nav() {
 // ───────── Hero ─────────
 function Hero() {
   return (
-    <section id="top" className={cn(shell, 'grid items-center gap-x-10 gap-y-14 pb-20 pt-12 sm:pt-16 lg:grid-cols-[1fr_auto] lg:pb-28 lg:pt-20')}>
+    <section id="top" className={cn(shell, 'home-hero grid items-center gap-x-10 gap-y-14 pb-20 pt-12 sm:pt-16 lg:grid-cols-[1fr_auto] lg:pb-28 lg:pt-20')}>
       <div className="max-w-[40rem]">
         <div className="animate-rise">
           <span className="inline-flex items-center gap-2 rounded-full border border-line bg-paper py-1 pl-1 pr-3.5 text-[0.82rem] font-semibold text-ink-2">
-            <span className="rounded-full bg-gold px-2 py-0.5 text-[0.72rem] font-bold text-ink">New</span>
-            Conversational ordering at the table
+            <span className="size-2 rounded-full bg-red" />
+            A little conversation. A better meal.
           </span>
         </div>
         <h1
           style={{ animationDelay: '60ms' }}
           className="animate-rise mt-6 font-display text-[clamp(2.7rem,7.4vw,5.4rem)] font-bold leading-[0.95] tracking-[-0.035em]"
         >
-          Order the way you’d tell a <span className="marker">waiter.</span>
+          Good food.<br />Great company.<br /><span className="home-hero-accent">Just say the word.</span>
         </h1>
         <p
           style={{ animationDelay: '140ms' }}
           className="animate-rise mt-7 max-w-[34rem] text-[1.15rem] leading-relaxed text-ink-2 sm:text-[1.22rem]"
         >
-          Guests scan the table’s QR code and simply say what they want, in English, Bahasa Melayu, 中文 or தமிழ். An AI waiter shows the food, handles every change,
-          and sends a clean ticket straight to the kitchen.
+          Scan, settle in, and tell us what sounds good. Your AI waiter takes care of the order, in the language you’re most comfortable with.
         </p>
         <div
           style={{ animationDelay: '220ms' }}
@@ -178,7 +179,7 @@ function Hero() {
             to="/demo"
             className="group inline-flex min-h-14 items-center justify-center gap-2.5 rounded-full bg-red px-6 text-[1.05rem] font-bold text-white shadow-[0_12px_24px_-12px_rgb(218_41_28/0.8)] transition hover:bg-red-dark max-sm:w-full"
           >
-            <MonitorPlay className="size-5" /> Watch the live demo
+            <MonitorPlay className="size-5" /> Watch the demo live
             <ArrowRight className="size-5 transition-transform group-hover:translate-x-0.5" />
           </Link>
           <Link
@@ -192,15 +193,17 @@ function Hero() {
           style={{ animationDelay: '360ms' }}
           className="animate-rise mt-9 flex flex-wrap gap-x-6 gap-y-2 text-[0.92rem] font-semibold text-muted"
         >
-          {['No app or sign-up', 'Voice or text', 'Tap-only friendly'].map((x) => (
+          {['No app or sign-up', 'Four languages', 'Tap-only friendly'].map((x) => (
             <li key={x} className="inline-flex items-center gap-1.5">
               <Check className="size-4 text-green" strokeWidth={3} /> {x}
             </li>
           ))}
         </ul>
       </div>
-      <div className="animate-rise" style={{ animationDelay: '200ms' }}>
+      <div className="home-hero-visual animate-rise" style={{ animationDelay: '200ms' }}>
+        <div className="home-visual-label"><span className="size-1.5 rounded-full bg-green" /> FROM FIRST HELLO TO FIRST BITE <span>01 — 04</span></div>
         <HeroStage />
+        <div className="home-visual-caption"><span>Made for the way we order.</span><span>EN / BM / 中文 / தமிழ்</span></div>
       </div>
     </section>
   )
@@ -212,7 +215,7 @@ function Proof() {
     ['1', 'sentence', 'is a whole order, with every change and swap'],
     ['4', 'languages', 'detected automatically, and mixed freely'],
     ['0', 'downloads', 'scan the table QR and start talking'],
-    ['<1s', 'to the kitchen', 'orders, edits and cancels sync live'],
+    ['Live', 'to the kitchen', 'orders and updates, together on screen'],
   ]
   return (
     <section className="border-y border-line bg-paper">
@@ -353,9 +356,9 @@ function HowItWorks() {
       ),
     },
     {
-      icon: Mic,
+      icon: MessageCircle,
       title: 'Say it your way',
-      text: 'Type or speak. Ask for advice, set a budget, change your mind. Every reply comes with photos and big buttons to tap.',
+      text: 'Type it in your own words. Ask for advice, set a budget, change your mind. Every reply comes with photos and big buttons to tap.',
       art: (
         <div className="space-y-2">
           <span className="ml-auto block w-fit rounded-2xl rounded-br-md bg-ink px-3 py-1.5 text-[0.85rem] text-cream">Something for my kids?</span>
@@ -464,7 +467,7 @@ function Features() {
             </div>
           </div>
         </Tile>
-        <Tile delay={0.06} title="Comfortable for every age" text="Large type by default and one tap for even larger. Voice input in four languages, and buttons big enough for any thumb.">
+        <Tile delay={0.06} title="Comfortable for every age" text="Large type by default and one tap for even larger. Four languages with nothing to set up, and buttons big enough for any thumb.">
           <div className="flex items-center gap-3">
             <span className="flex size-20 shrink-0 items-baseline justify-center rounded-3xl bg-ink pt-4 font-display text-[2.2rem] font-bold leading-none text-cream">
               A<span className="text-[1.5rem]">a</span>
@@ -472,7 +475,7 @@ function Features() {
             <div className="space-y-2">
               {[
                 [Type, 'Large text'],
-                [Mic, 'Speak instead'],
+                [LanguagesIcon, 'Four languages'],
                 [Hand, 'Tap-only works'],
               ].map(([Icon, label]) => {
                 const I = Icon as typeof Type
@@ -545,19 +548,16 @@ function Languages() {
         <div className="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {langs.map((l, i) => (
             <Reveal key={l.code} delay={i * 0.06}>
-              <Link
-                to={`/demo?play=${l.play}`}
-                className="group flex h-full flex-col rounded-[1.6rem] border border-line bg-cream p-5 transition hover:border-ink/25 hover:bg-cream-2/60"
+              <div
+                className="flex h-full flex-col rounded-[1.6rem] border border-line bg-cream p-5"
               >
                 <div className="flex items-center justify-between">
                   <span className="font-display text-[1.35rem] font-bold">{l.native}</span>
                   <span className="rounded-full bg-paper px-2.5 py-1 text-[0.75rem] font-bold text-muted ring-1 ring-line">{l.code}</span>
                 </div>
                 <p className="mt-6 flex-1 rounded-2xl rounded-br-md bg-ink px-4 py-3 text-[1rem] leading-snug text-cream">{l.say}</p>
-                <span className="mt-5 inline-flex items-center gap-1.5 text-[0.9rem] font-bold text-red">
-                  Play this conversation <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
-                </span>
-              </Link>
+                <p className="mt-5 text-[0.85rem] text-muted">Understood automatically.</p>
+              </div>
             </Reveal>
           ))}
         </div>
@@ -670,7 +670,7 @@ function Walkthroughs() {
   return (
     <section className={cn(shell, 'py-24 sm:py-32')}>
       <div className="flex flex-wrap items-end justify-between gap-6">
-        <SectionHead eyebrow="See it in action" title="Six walkthroughs, ready to present." lede="Each one types, speaks and taps through the real interface, with the kitchen display updating beside it." />
+        <SectionHead eyebrow="See it in action" title="Six walkthroughs, ready to present." lede="Each one types and taps through the real interface, with the kitchen display updating beside it." />
         <Reveal>
           <Link to="/demo" className="inline-flex min-h-12 items-center gap-2 rounded-full bg-ink px-5 font-bold text-cream transition hover:bg-ink-2">
             Open the live demo <ArrowRight className="size-4" />
@@ -705,56 +705,13 @@ function Walkthroughs() {
 }
 
 // ───────── Try it ─────────
-function TableQr({ url }: { url: string }) {
-  const [src, setSrc] = useState<string>()
-  useEffect(() => {
-    QRCode.toDataURL(url, { margin: 1, width: 360, color: { dark: '#27251F', light: '#FFFDF9' } }).then(setSrc, () => setSrc(undefined))
-  }, [url])
-  return src ? <img src={src} alt={`QR code for ${url}`} className="size-full" /> : <div className="size-full animate-pulse rounded-xl bg-cream-2" />
-}
-
 function TryIt() {
-  const url = `${window.location.origin}/table/${TABLE}`
-  const isLocal = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(window.location.hostname)
   return (
-    <section className="border-t border-line bg-cream-2/50 py-24 sm:py-32">
-      <div className={cn(shell, 'grid items-center gap-12 lg:grid-cols-[1fr_auto]')}>
-        <div>
-          <SectionHead
-            eyebrow="Try it yourself"
-            title={
-              <>
-                Pull up a chair <span className="text-muted">at Table 12.</span>
-              </>
-            }
-            lede="Scan the code with your phone, or open the guest view here. Put the kitchen display on a second screen to watch orders land in real time."
-          />
-          <Reveal delay={0.08} className="mt-9 flex flex-wrap gap-3">
-            <Link to={`/table/${TABLE}`} className="inline-flex min-h-12 items-center gap-2 rounded-full bg-red px-5 font-bold text-white transition hover:bg-red-dark">
-              <Smartphone className="size-4" /> Open the guest view
-            </Link>
-            <Link to="/kitchen" className="inline-flex min-h-12 items-center gap-2 rounded-full border border-line-2 bg-paper px-5 font-bold transition hover:border-ink/30">
-              <ChefHat className="size-4" /> Open the kitchen display
-            </Link>
-          </Reveal>
-        </div>
-        <Reveal delay={0.1} className="mx-auto w-full max-w-[20rem]">
-          <div className="rounded-[2rem] bg-paper p-6 shadow-float ring-1 ring-line">
-            <div className="flex items-center justify-between">
-              <span className="text-[0.75rem] font-bold uppercase tracking-[0.16em] text-muted">Scan to order</span>
-              <span className="rounded-lg bg-ink px-2 py-1 font-display text-[0.9rem] font-bold leading-none text-gold">T{TABLE}</span>
-            </div>
-            <div className="mx-auto mt-5 aspect-square w-full max-w-[14rem] rounded-2xl bg-paper p-2 ring-1 ring-line">
-              <TableQr url={url} />
-            </div>
-            <p className="mt-4 break-all text-center font-mono text-[0.78rem] text-muted">{url.replace(/^https?:\/\//, '')}</p>
-            {isLocal && (
-              <p className="mt-3 text-center text-[0.75rem] leading-snug text-faint">
-                On this computer only. To scan from a phone, open this page via the network address the dev server prints.
-              </p>
-            )}
-          </div>
-        </Reveal>
+    <section id="tables" className="home-tables scroll-mt-20">
+      <div className={shell}>
+        <div className="home-tables-heading"><SectionHead eyebrow="Your table is ready" title={<>Take a seat.<br /><span className="text-red">Try it for yourself.</span></>} lede="Two tables, two QR codes. Scan a card or open a guest view to start your own conversation." /><Link to="/tables" className="inline-flex min-h-12 items-center gap-2 rounded-full border border-line-2 bg-paper px-5 text-sm font-bold">Get printable table cards <ArrowUpRight className="size-4" /></Link></div>
+        <div className="table-code-grid home-table-grid">{EXAMPLE_TABLES.map((table) => <TableCodeCard key={table} table={table} />)}</div>
+        <p className="mt-6 text-center text-sm text-muted">Scanning from a phone? <Link to="/tables" className="font-semibold underline underline-offset-4">Set your demo address on the QR cards page.</Link></p>
       </div>
     </section>
   )
@@ -767,9 +724,9 @@ function Developers() {
       <div className="grid items-center gap-12 lg:grid-cols-2">
         <div>
           <SectionHead
-            eyebrow="For developers"
-            title="Built to plug into Gemini."
-            lede="The assistant speaks in tool calls, the same way Gemini function calling does. Today a local engine answers; switching to Gemini is configuration, not a rebuild."
+            eyebrow="Behind the experience"
+            title="A thoughtful experience. Room to grow."
+            lede="A working prototype of the full conversation: menu discovery, personal touches, order confirmation and a clear handoff to the kitchen."
           />
           <Reveal delay={0.08}>
             <ul className="mt-8 grid gap-3 sm:grid-cols-2">

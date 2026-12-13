@@ -75,7 +75,7 @@ export const W = {
   status: ['where is my food', "where's my food", 'wheres my food', 'how long', 'status', 'is my order ready', 'ready yet',
     'my food', 'still waiting', 'mana makanan', 'lama lagi', 'dah siap', 'siap ke', 'bila siap', 'lambat', 'mana order',
     '我的餐呢', '好了吗', '要多久', '还要多久', '还没好', 'எப்போது', 'எவ்வளவு நேரம்', 'தயாரா', 'என் உணவு'],
-  staff: ['call staff', 'call a staff', 'call someone', 'waiter', 'waitress', 'crew', 'human', 'manager', 'speak to someone',
+  staff: ['call staff', 'call a staff', 'call someone', 'someone come', 'come to my table', 'waiter', 'waitress', 'crew', 'human', 'manager', 'speak to someone',
     'panggil', 'staff', 'pekerja', 'pelayan', '服务员', '叫人', '工作人员', 'ஊழியர்', 'பணியாளர்', 'யாராவது'],
   thanks: ['thank', 'thanks', 'thank you', 'tq', 'ty', 'terima kasih', 'trima kasih', 'makasih', '谢谢', '多谢', '感谢', 'நன்றி'],
   greet: ['hi', 'hello', 'hey', 'hai', 'helo', 'hallo', 'assalamualaikum', 'salam', 'selamat pagi', 'selamat petang',

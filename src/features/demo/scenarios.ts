@@ -8,7 +8,7 @@ import type { OrderStatus } from '@/services/orderTypes'
  * sees is exactly what a customer would get — no canned screenshots.
  */
 export type Step =
-  | { do: 'say'; text: string; voice?: boolean }
+  | { do: 'say'; text: string }
   /** Tap an option in the latest choices block, by index. */
   | { do: 'tap'; option: number }
   /** Tap "Add" on a product card in the latest reply. */
@@ -41,7 +41,7 @@ export const SCENARIOS: Scenario[] = [
     steps: [
       { do: 'say', text: "I'm hungry, what can I get for under RM20?" },
       { do: 'add', productId: 'spicy-chicken-mcdeluxe', fallback: { mode: 'meal' } },
-      { do: 'say', text: 'Make it large, and change the drink to iced lemon tea', voice: true },
+      { do: 'say', text: 'Make it large, and change the drink to iced lemon tea' },
       { do: 'say', text: 'Add an apple pie too' },
       { do: 'say', text: "That's all" },
       { do: 'submit' },
@@ -59,7 +59,7 @@ export const SCENARIOS: Scenario[] = [
     blurb: 'The brief’s hardest sentence: quantities, a per-burger change and a drink swap — understood in one go.',
     shows: ['Auto-detects Malay', 'Per-item customisation', '“Second burger” edits', 'Fries clarification'],
     steps: [
-      { do: 'say', text: 'Saya nak dua spicy chicken McDeluxe, satu tak nak sayur, air tukar Milo.', voice: true },
+      { do: 'say', text: 'Saya nak dua spicy chicken McDeluxe, satu tak nak sayur, air tukar Milo.' },
       { do: 'tap', option: 1 },
       { do: 'say', text: 'Make the second burger a large meal.' },
       { do: 'say', text: 'Tambah satu lagi Coke.' },
@@ -98,7 +98,7 @@ export const SCENARIOS: Scenario[] = [
     shows: ['Auto-detects Chinese', 'Meal + drink swap', 'Upsize', 'UI follows language'],
     steps: [
       { do: 'say', text: '你好，有什么推荐？' },
-      { do: 'say', text: '我要一个巨无霸套餐，饮料换美禄，还要一个苹果派', voice: true },
+      { do: 'say', text: '我要一个巨无霸套餐，饮料换美禄，还要一个苹果派' },
       { do: 'say', text: '改成大份' },
       { do: 'say', text: '就这些' },
       { do: 'submit' },
@@ -113,7 +113,7 @@ export const SCENARIOS: Scenario[] = [
     shows: ['Auto-detects Tamil', 'Spicy recommendations', 'Quantities', 'Send to kitchen'],
     steps: [
       { do: 'say', text: 'வணக்கம்! காரமான உணவு என்ன இருக்கிறது?' },
-      { do: 'say', text: 'எனக்கு இரண்டு ஸ்பைசி ஆயம் கோரெங் மீல் வேண்டும்', voice: true },
+      { do: 'say', text: 'எனக்கு இரண்டு ஸ்பைசி ஆயம் கோரெங் மீல் வேண்டும்' },
       { do: 'say', text: 'ஒரு கோக் சேர்க்கவும்' },
       { do: 'say', text: 'அவ்வளவுதான்' },
       { do: 'submit' },

@@ -15,6 +15,8 @@ export type DemoCommand =
   | { source: 'mcd-demo'; type: 'restart' }
   | { source: 'mcd-demo'; type: 'failAi' }
   | { source: 'mcd-demo'; type: 'failSubmit'; on: boolean }
+  /** Presenter screens are large: scale the phone's whole interface (it is sized in rem). */
+  | { source: 'mcd-demo'; type: 'zoom'; value: number }
 
 export type DemoEvent = { source: 'mcd-customer'; type: 'progress'; progress: Progress } | { source: 'mcd-customer'; type: 'ready' }
 
@@ -43,6 +45,11 @@ export function handleDemoCommand(cmd: DemoCommand, report?: (p: Progress) => vo
       return failNextAgentReply()
     case 'failSubmit':
       return orderService.setFailNextSubmit(cmd.on)
+    case 'zoom': {
+      const z = Math.min(1.3, Math.max(1, Number(cmd.value) || 1))
+      document.documentElement.style.setProperty('--embed-zoom', String(z))
+      return
+    }
   }
 }
 

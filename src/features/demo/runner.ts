@@ -45,25 +45,25 @@ async function press(el: HTMLElement) {
   el.click()
 }
 
-async function typeAndSend(text: string, voice: boolean, alive: () => boolean) {
+async function typeAndSend(text: string, alive: () => boolean) {
   const chat = useChat.getState()
   let typed = ''
   for (const ch of text) {
     if (!alive()) return
     typed += ch
     chat.setDraft(typed)
-    await sleep(isWide(ch) ? 75 : voice ? 22 : 34)
+    await sleep(isWide(ch) ? 75 : 34)
   }
   await sleep(380)
   if (!alive()) return
-  await useChat.getState().send(text, voice ? 'voice' : 'text')
+  await useChat.getState().send(text)
 }
 
 async function perform(step: Step, alive: () => boolean) {
   const sessionId = useChat.getState().sessionId
   switch (step.do) {
     case 'say':
-      return typeAndSend(step.text, !!step.voice, alive)
+      return typeAndSend(step.text, alive)
 
     case 'tap': {
       const msg = [...useChat.getState().messages].reverse().find((m) => m.blocks.some((b) => b.type === 'choices' && !b.selected))
@@ -100,6 +100,14 @@ async function perform(step: Step, alive: () => boolean) {
       useUi.getState().openSheet('review')
       await sleep(1700)
       if (!alive()) return
+      // Tap the sheet's own button, so the audience sees exactly what a guest would.
+      const btn = document.querySelector('[data-sheet-submit]:not([disabled])') as HTMLElement | null
+      if (btn) {
+        await press(btn)
+        await sleep(200)
+        await waitIdle(alive)
+        return
+      }
       await useChat.getState().submitOrder()
       useUi.getState().closeSheet()
       return

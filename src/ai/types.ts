@@ -154,7 +154,7 @@ export interface ChatMessage {
   lang?: Lang
   blocks: UIBlock[]
   at: number
-  source?: 'voice' | 'text' | 'tap'
+  source?: 'text' | 'tap'
   /** Quick replies offered after this message. */
   suggestions?: Suggestion[]
   usage?: TokenUsage

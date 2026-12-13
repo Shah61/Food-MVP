@@ -19,11 +19,12 @@ import { Dock } from './Dock'
 import { ReviewSheet } from './sheets/ReviewSheet'
 import { ItemSheet } from './sheets/ItemSheet'
 import { MenuSheet } from './sheets/MenuSheet'
-import { SettingsSheet } from './sheets/SettingsSheet'
 import { TestPanel } from '@/features/test/TestPanel'
 import { HANDS_FREE } from '@/lib/mode'
+import { DesktopOrder } from './DesktopOrder'
 
-let visitChecked = false
+/** Kept on the window so a hot reload in development doesn't count as a new guest and wipe the chat. */
+const visit = window as Window & { __mcdVisitChecked?: boolean }
 
 /**
  * Is this a new guest? The session lives in this tab only: closing the tab or
@@ -35,10 +36,11 @@ let visitChecked = false
 function isNewVisit(tableId: string): boolean {
   const { table, messages } = useChat.getState()
   const used = messages.length > 0 || useCart.getState().lines.length > 0
+  const firstCheck = !visit.__mcdVisitChecked
+  visit.__mcdVisitChecked = true
   if (!used) return false
   if (table !== tableId) return true
-  if (visitChecked) return false
-  visitChecked = true
+  if (!firstCheck) return false
   const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
   return nav?.type !== 'reload' && nav?.type !== 'back_forward'
 }
@@ -46,6 +48,10 @@ function isNewVisit(tableId: string): boolean {
 export function CustomerApp() {
   const { tableId = '12' } = useParams()
   const [params] = useSearchParams()
+  // A new guest starts clean before the first render, so the last guest's chat never shows, not even fading out.
+  useState(() => {
+    if (isNewVisit(tableId)) restartTable()
+  })
   const embed = params.get('embed') === '1'
   const demo = params.get('demo') === '1'
   const testSpec = HANDS_FREE ? params.get('test') : null
@@ -55,7 +61,7 @@ export function CustomerApp() {
   const scroller = useRef<HTMLElement>(null)
 
   useEffect(() => applyDocumentSettings(lang, textSize), [lang, textSize])
-  // Before paint, so a new guest never glimpses the previous chat.
+  // The table can also change while the app is open.
   useLayoutEffect(() => {
     if (isNewVisit(tableId)) restartTable()
     if (useChat.getState().table !== tableId) useChat.getState().setTable(tableId)
@@ -67,30 +73,36 @@ export function CustomerApp() {
   useDemoBridge(embed)
 
   return (
-    <div className="flex h-[var(--app-h,100dvh)] justify-center overflow-hidden bg-cream-2">
-      <div className="relative flex h-full w-full max-w-[560px] flex-col bg-cream min-[600px]:border-x min-[600px]:border-line">
+    <div className={cn('guest-app flex h-[var(--app-h,100dvh)] justify-center overflow-hidden bg-cream-2', !embed && 'guest-standalone')}>
+      <div className="guest-shell relative flex h-full w-full max-w-[560px] flex-col bg-cream min-[600px]:border-x min-[600px]:border-line">
         {demo && !embed && <DemoScripts />}
         {testSpec && <TestPanel spec={testSpec} />}
         <Header />
-        <main ref={scroller} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4" id="chat-scroller">
-          <AnimatePresence mode="wait" initial={false}>
-            {hasMessages ? (
-              <motion.div key="chat" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}>
-                <Conversation scroller={scroller} />
-              </motion.div>
-            ) : (
-              <motion.div key="welcome" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, y: -12, transition: { duration: 0.14 } }} transition={{ duration: 0.25 }}>
-                <Welcome />
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </main>
-        <Dock />
+        <div className="guest-workspace flex min-h-0 flex-1">
+          <div className="guest-conversation flex min-w-0 flex-1 flex-col">
+            <main ref={scroller} className="guest-scroller relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4" id="chat-scroller">
+              <div className="guest-chat-content">
+                <AnimatePresence mode="wait" initial={false}>
+                  {hasMessages ? (
+                    <motion.div key="chat" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}>
+                      <Conversation scroller={scroller} />
+                    </motion.div>
+                  ) : (
+                    <motion.div key="welcome" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, y: -12, transition: { duration: 0.14 } }} transition={{ duration: 0.25 }}>
+                      <Welcome />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            </main>
+            <Dock />
+          </div>
+          {!embed && <DesktopOrder />}
+        </div>
       </div>
       <ReviewSheet />
       <ItemSheet />
       <MenuSheet />
-      <SettingsSheet />
       <Toasts />
     </div>
   )

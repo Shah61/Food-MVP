@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { Mic } from 'lucide-react'
 import type { ChatMessage, TokenUsage } from '@/ai/types'
 import { WaiterAvatar } from '@/components/ui/primitives'
 import { cn } from '@/lib/cn'
@@ -44,7 +43,6 @@ function UserMessage({ m }: { m: ChatMessage }) {
           m.source === 'tap' ? 'border border-line-2 bg-paper text-ink' : 'bg-ink text-cream',
         )}
       >
-        {m.source === 'voice' && <Mic className="mb-0.5 mr-1.5 inline size-4 opacity-60" />}
         {m.text}
       </div>
     </div>
@@ -87,7 +85,7 @@ function AssistantMessage({ m, active }: { m: ChatMessage; active: boolean }) {
       {m.blocks.map((b, i) => (
         <div
           key={i}
-          className={fresh ? 'animate-rise' : undefined}
+          className={cn('empty:hidden', fresh && 'animate-rise')}
           style={fresh ? { animationDelay: `${Math.round((textDelay * 0.6 + i * 0.12) * 1000)}ms` } : undefined}
         >
           <BlockView block={b} message={m} active={active} />
@@ -98,12 +96,39 @@ function AssistantMessage({ m, active }: { m: ChatMessage; active: boolean }) {
   )
 }
 
+/** The AI's suggested next replies, shown under its newest message on the guest's side of the chat. */
+function QuickReplies({ m }: { m: ChatMessage }) {
+  const send = useChat((s) => s.send)
+  const chips = m.suggestions ?? []
+  if (!chips.length) return null
+  const fresh = m.at > bootTime
+  const textDelay = fresh ? Math.min(m.text.split(/\s+/).length * 0.028, 0.9) : 0
+  return (
+    <div
+      className={cn('flex flex-wrap justify-end gap-2 pl-8', fresh && 'animate-rise')}
+      style={fresh ? { animationDelay: `${Math.round((textDelay * 0.6 + m.blocks.length * 0.12 + 0.15) * 1000)}ms` } : undefined}
+    >
+      {chips.map((c) => (
+        <button
+          key={c.label}
+          type="button"
+          data-reply
+          onClick={() => void send(c.say, 'tap')}
+          className="min-h-11 rounded-full border border-line-2 bg-paper px-4 text-[0.98rem] font-semibold text-ink transition hover:border-ink/40 active:scale-95"
+        >
+          {c.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 function Thinking() {
   const t = useT()
   return (
     <div className="flex animate-rise items-center gap-2.5" aria-live="polite">
       <WaiterAvatar />
-      <div className="inline-flex items-center gap-2 rounded-full border border-line bg-paper px-4 py-2.5 shadow-card">
+      <div className="inline-flex items-center gap-2 rounded-full border border-line bg-paper px-4 py-2.5">
         <span className="flex gap-1" aria-hidden>
           {[0, 1, 2].map((i) => (
             <span key={i} className="size-2 animate-dot rounded-full bg-red" style={{ animationDelay: `${i * 150}ms` }} />
@@ -121,7 +146,8 @@ export function Conversation({ scroller }: { scroller: React.RefObject<HTMLEleme
   const thinking = useChat((s) => s.thinking)
   const table = useChat((s) => s.table)
   const endRef = useRef<HTMLDivElement>(null)
-  const lastId = messages[messages.length - 1]?.id
+  const last = messages[messages.length - 1]
+  const lastId = last?.id
   const prevLen = useRef(messages.length)
 
   const lastAssistantId = [...messages].reverse().find((m) => m.role === 'assistant')?.id
@@ -176,6 +202,7 @@ export function Conversation({ scroller }: { scroller: React.RefObject<HTMLEleme
       {messages.map((m, i) =>
         m.role === 'user' ? <UserMessage key={m.id} m={m} /> : <AssistantMessage key={m.id} m={m} active={HANDS_FREE ? i > lastTyped : m.id === lastAssistantId} />,
       )}
+      {last?.role === 'assistant' && !thinking && <QuickReplies key={last.id} m={last} />}
       {thinking && <Thinking />}
       <div ref={endRef} className="h-px" />
     </div>

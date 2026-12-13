@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { motion } from 'motion/react'
-import { Check, Flame, Plus, SlidersHorizontal, Sparkles, Star } from 'lucide-react'
+import { Check, Flame, Plus, SlidersHorizontal } from 'lucide-react'
 import type { AddItemArgs, UIBlock } from '@/ai/types'
 import { getProduct } from '@/data/menu'
 import type { LineMode, Product } from '@/data/types'
@@ -27,23 +27,19 @@ function useInCart(productId: string) {
   return useCart((s) => s.lines.filter((l) => l.productId === productId).reduce((n, l) => n + l.qty, 0))
 }
 
-function Tags({ p }: { p: Product }) {
+/** Why this item: the AI's reason if it gave one, otherwise what's notable. One quiet line, never stacked pills. */
+function Eyebrow({ p, note }: { p: Product; note?: string }) {
   const lang = useSettings((s) => s.lang)
   const t = useT()
-  const tags: { icon: React.ReactNode; text: string; cls: string }[] = []
-  if (p.wasPrice) tags.push({ icon: null, text: t('card.save', { amount: `RM${(p.wasPrice - p.price).toFixed(2)}` }), cls: 'bg-gold text-ink' })
-  if (p.tags.includes('spicy') && p.category !== 'breakfast') tags.push({ icon: <Flame className="size-3.5" />, text: lang === 'zh' ? '辣' : lang === 'ms' ? 'Pedas' : lang === 'ta' ? 'காரம்' : 'Spicy', cls: 'bg-red text-white' })
-  if (p.tags.includes('bestseller')) tags.push({ icon: <Star className="size-3.5 fill-current" />, text: lang === 'zh' ? '人气' : lang === 'ms' ? 'Laris' : lang === 'ta' ? 'பிரபலம்' : 'Popular', cls: 'bg-ink text-cream' })
-  if (p.tags.includes('new')) tags.push({ icon: <Sparkles className="size-3.5" />, text: 'New', cls: 'bg-green text-white' })
+  const spicy = p.tags.includes('spicy') && p.category !== 'breakfast'
+  const popular = lang === 'zh' ? '人气' : lang === 'ms' ? 'Laris' : lang === 'ta' ? 'பிரபலம்' : 'Popular'
+  const label = note ?? (p.wasPrice ? t('card.save', { amount: `RM${(p.wasPrice - p.price).toFixed(2)}` }) : p.tags.includes('bestseller') ? popular : null)
+  if (!label && !spicy) return null
   return (
-    <div className="absolute left-2.5 top-2.5 z-[2] flex flex-wrap gap-1">
-      {tags.slice(0, 2).map((tg) => (
-        <span key={tg.text} className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.72rem] font-bold', tg.cls)}>
-          {tg.icon}
-          {tg.text}
-        </span>
-      ))}
-    </div>
+    <p className="mb-1 flex items-center gap-1.5 text-[0.78rem] font-semibold uppercase tracking-[0.08em] text-red">
+      {spicy && <Flame className="size-3.5" aria-label={lang === 'zh' ? '辣' : lang === 'ms' ? 'Pedas' : lang === 'ta' ? 'காரம்' : 'Spicy'} />}
+      {label}
+    </p>
   )
 }
 
@@ -168,34 +164,33 @@ export function ProductCard({ productId, preset = {}, note, wide }: { productId:
     <article
       data-product={p.id}
       className={cn(
-        'flex shrink-0 snap-start flex-col overflow-hidden rounded-[28px] border border-line bg-paper shadow-card',
+        'flex shrink-0 snap-start flex-col overflow-hidden rounded-[24px] border border-line bg-paper',
         wide ? 'w-full' : 'w-[16rem]',
         p.soldOut && 'opacity-80',
       )}
     >
       <div className="relative">
         <FoodImage productId={p.id} className={wide ? 'h-[13rem]' : 'h-[10.5rem]'} imgClassName="p-3" imgRef={(el) => (imgRef.current = el)} />
-        <Tags p={p} />
         <InCartBadge productId={p.id} />
-        {!p.soldOut && !HANDS_FREE && (
-          <button
-            type="button"
-            onClick={() => openItem({ productId: p.id, preset: { ...preset, mode: s.mode, quantity: s.qty } })}
-            className="absolute bottom-2.5 right-2.5 z-[2] inline-flex min-h-10 items-center gap-1.5 rounded-full bg-paper/95 px-3 text-[0.82rem] font-semibold text-ink shadow-card ring-1 ring-line transition active:scale-95"
-          >
-            <SlidersHorizontal className="size-4" /> {t('card.customise')}
-          </button>
-        )}
         {p.soldOut && (
           <span className="absolute inset-x-0 bottom-3 z-[2] mx-auto w-fit rounded-full bg-ink px-3 py-1 text-[0.85rem] font-bold text-cream">{t('card.soldOut')}</span>
         )}
       </div>
       <div className="flex flex-1 flex-col gap-2.5 p-4 pt-3">
         <div>
-          {note && <p className="mb-0.5 text-[0.78rem] font-bold uppercase tracking-wide text-red">{note}</p>}
+          <Eyebrow p={p} note={note} />
           <h3 className="font-display text-[1.14rem] font-bold leading-tight tracking-tight">{p.name}</h3>
           {p.localName?.[lang] && <p className="text-[0.88rem] text-muted">{p.localName[lang]}</p>}
           <p className="mt-1 line-clamp-2 text-[0.88rem] leading-snug text-ink-2">{p.desc[lang]}</p>
+          {!p.soldOut && !HANDS_FREE && (
+            <button
+              type="button"
+              onClick={() => openItem({ productId: p.id, preset: { ...preset, mode: s.mode, quantity: s.qty } })}
+              className="-ml-1 mt-1 inline-flex min-h-9 items-center gap-1.5 rounded-full px-1 text-[0.88rem] font-semibold text-ink underline decoration-line-2 underline-offset-4 transition hover:decoration-ink"
+            >
+              <SlidersHorizontal className="size-4" /> {t('card.customise')}
+            </button>
+          )}
           {p.bundle && (
             <ul className="mt-1.5 space-y-0.5 text-[0.82rem] text-ink-2">
               {p.bundle.map((b) => (
@@ -237,7 +232,7 @@ export function CompactCard({ productId, preset = {} }: { productId: string; pre
   const args: AddItemArgs = { productId, ...preset }
   const price = unitPrice(buildLine({ ...args, quantity: 1 }))
   return (
-    <div data-product={productId} className="relative flex flex-col overflow-hidden rounded-[22px] border border-line bg-paper shadow-card">
+    <div data-product={productId} className="relative flex flex-col overflow-hidden rounded-[20px] border border-line bg-paper">
       <button type="button" onClick={() => openItem({ productId, preset })} className="flex flex-1 flex-col justify-start text-left" disabled={p.soldOut || HANDS_FREE}>
         <FoodImage productId={p.id} className="h-[7.2rem]" imgClassName="p-2" imgRef={(el) => (imgRef.current = el)} />
         <div className="px-3 pt-2">
@@ -290,7 +285,7 @@ export function ProductsView({ block }: { block: ProductsBlock }) {
     return (
       <div>
         {block.title && <BlockTitle>{block.title}</BlockTitle>}
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="guest-product-grid grid grid-cols-2 gap-2.5">
           {ids.map((id) => (
             <CompactCard key={id} productId={id} preset={presetFor(block, id)} />
           ))}
@@ -301,7 +296,7 @@ export function ProductsView({ block }: { block: ProductsBlock }) {
   return (
     <div className="-mx-4">
       {block.title && <BlockTitle className="px-4">{block.title}</BlockTitle>}
-      <div className="no-scrollbar flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 pt-0.5">
+      <div className="guest-product-carousel no-scrollbar flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 pt-0.5">
         {ids.map((id) => (
           <ProductCard key={id} productId={id} preset={presetFor(block, id)} note={block.notes?.[id]} />
         ))}

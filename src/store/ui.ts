@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { AddItemArgs } from '@/ai/types'
 
-export type SheetId = 'review' | 'menu' | 'settings'
+export type SheetId = 'review' | 'menu'
 
 interface ItemTarget {
   productId: string
@@ -13,22 +13,17 @@ interface ItemTarget {
 interface UiState {
   sheet: SheetId | null
   item: ItemTarget | null
-  /** Bumped to ask the composer to start listening (from the welcome screen). */
-  micRequest: number
   openSheet: (s: SheetId) => void
   closeSheet: () => void
   openItem: (t: ItemTarget) => void
   closeItem: () => void
-  requestMic: () => void
 }
 
 export const useUi = create<UiState>((set) => ({
   sheet: null,
   item: null,
-  micRequest: 0,
   openSheet: (sheet) => set({ sheet }),
   closeSheet: () => set({ sheet: null }),
   openItem: (item) => set({ item }),
   closeItem: () => set({ item: null }),
-  requestMic: () => set((s) => ({ micRequest: s.micRequest + 1 })),
 }))

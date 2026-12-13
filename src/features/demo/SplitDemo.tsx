@@ -1,74 +1,309 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { ArrowLeft, BatteryFull, Bot, ChefHat, CircleSlash, Play, RotateCcw, Signal, Smartphone, Square, Wifi, WifiOff } from 'lucide-react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { ArrowUpRight, Check, ChevronDown, Ellipsis, Play, RotateCcw, Square } from 'lucide-react'
 import { BrandMark } from '@/components/ui/primitives'
 import { cn } from '@/lib/cn'
+import { clock } from '@/lib/time'
+import { useClock } from '@/lib/clock'
 import { orderService } from '@/services/localOrderService'
+import type { Order, OrderStatus, StaffCall } from '@/services/orderTypes'
 import { useOrders } from '@/store/orders'
+import { applyDocumentSettings } from '@/store/settings'
+import { ProductMark } from '@/features/home/marks'
+import { KitchenBoard } from '@/features/kitchen/KitchenBoard'
+import { useOrderAlerts } from '@/features/kitchen/alerts'
+import { StaffCalls } from '@/features/kitchen/StaffCalls'
 import type { DemoCommand, DemoEvent } from './bridge'
 import type { Progress } from './runner'
 import { SCENARIOS } from './scenarios'
+import './demo.css'
 
 type Cmd = DemoCommand extends infer C ? (C extends DemoCommand ? Omit<C, 'source'> : never) : never
 
-const PHONE_W = 400
-const PHONE_H = 860
-
-function useMedia(query: string) {
-  const [match, setMatch] = useState(() => window.matchMedia(query).matches)
-  useEffect(() => {
-    const mq = window.matchMedia(query)
-    const on = () => setMatch(mq.matches)
-    mq.addEventListener('change', on)
-    return () => mq.removeEventListener('change', on)
-  }, [query])
-  return match
+/** Presenter-facing names for the scripted conversations. */
+const EXAMPLES: Record<string, { title: string; lang: string; line: string }> = {
+  budget: { title: 'Lunch under RM20', lang: 'English', line: 'A budget question becomes a shortlist with photos. Tap to add, then change the size and drink in plain words.' },
+  manglish: { title: 'Two burgers, one sentence', lang: 'Manglish', line: 'Quantities, a change to one burger and a drink swap, understood in a single message.' },
+  kids: { title: 'Something for the kids', lang: 'English', line: 'Kid-friendly picks, Happy Meals and dessert, added in plain words.' },
+  zh: { title: 'Ordering in Mandarin', lang: '中文', line: 'Mandarin from start to finish. The guest’s screen follows their language.' },
+  ta: { title: 'Ordering in Tamil', lang: 'தமிழ்', line: 'Tamil with English food names mixed in, the way people really talk.' },
+  changes: { title: 'A change of mind', lang: 'English', line: 'A sold-out item, an add-on after sending, and a cancel that comes too late.' },
 }
 
-function PhoneClock() {
-  const [now, setNow] = useState(() => new Date())
+const TABLES = ['12', '18']
+
+// ───────── The wire between the two screens ─────────
+
+type Chip = { id: number; dir: 'in' | 'out'; label: string; tone: 'new' | 'update' | 'cancel' | 'help' | 'preparing' | 'ready' | 'completed' | 'back' }
+
+const BACK_TO: Partial<Record<OrderStatus, { label: string; tone: Chip['tone'] }>> = {
+  new: { label: 'Back to new', tone: 'back' },
+  preparing: { label: 'Preparing', tone: 'preparing' },
+  ready: { label: 'Ready', tone: 'ready' },
+  completed: { label: 'Served', tone: 'completed' },
+}
+
+/** How long a new ticket waits so it lands as its chip reaches the kitchen. */
+const ARRIVAL_MS = 900
+
+/**
+ * Watches the live orders for the moments worth showing between the two screens:
+ * orders, edits and cancellations travel to the kitchen; status changes travel back.
+ */
+function useOrderFlow(orders: Order[], calls: StaffCall[], animate: boolean) {
+  const snap = useRef<Map<string, { status: OrderStatus; amendments: number }> | null>(null)
+  const seenCalls = useRef<Map<string, boolean> | null>(null)
+  const timers = useRef<number[]>([])
+  const seq = useRef(0)
+  const [held, setHeld] = useState<string[]>([])
+  const [chips, setChips] = useState<Chip[]>([])
+
+  useEffect(() => () => timers.current.forEach(clearTimeout), [])
+
   useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 15_000)
-    return () => clearInterval(id)
+    const prev = snap.current
+    snap.current = new Map(orders.map((o) => [o.id, { status: o.status, amendments: o.amendments.length }]))
+    if (!prev || !animate) return
+    const add: Chip[] = []
+    const fresh: string[] = []
+    for (const o of orders) {
+      const p = prev.get(o.id)
+      if (!p) {
+        fresh.push(o.id)
+        add.push({ id: ++seq.current, dir: 'in', label: `Order ${o.number}`, tone: 'new' })
+      } else if (o.amendments.length > p.amendments) {
+        add.push({ id: ++seq.current, dir: 'in', label: `${o.number} updated`, tone: 'update' })
+      } else if (o.status !== p.status) {
+        if (o.status === 'cancelled') add.push({ id: ++seq.current, dir: 'in', label: `${o.number} cancelled`, tone: 'cancel' })
+        else if (BACK_TO[o.status]) add.push({ id: ++seq.current, dir: 'out', ...BACK_TO[o.status]! })
+      }
+    }
+    if (add.length) setChips((c) => [...c, ...add])
+    if (fresh.length) {
+      setHeld((h) => [...h, ...fresh])
+      timers.current.push(window.setTimeout(() => setHeld((h) => h.filter((id) => !fresh.includes(id))), ARRIVAL_MS))
+    }
+  }, [orders, animate])
+
+  // A call for a crew member travels to the kitchen too, and the answer comes back.
+  useEffect(() => {
+    const prev = seenCalls.current
+    seenCalls.current = new Map(calls.map((c) => [c.id, c.acknowledged]))
+    if (!prev || !animate) return
+    const add: Chip[] = []
+    for (const c of calls) {
+      if (!prev.has(c.id)) add.push({ id: ++seq.current, dir: 'in', label: `Table ${c.table} needs help`, tone: 'help' })
+      else if (c.acknowledged && !prev.get(c.id)) add.push({ id: ++seq.current, dir: 'out', label: 'Crew on the way', tone: 'ready' })
+    }
+    if (add.length) setChips((c) => [...c, ...add])
+  }, [calls, animate])
+
+  const shown = useMemo(() => (held.length ? orders.filter((o) => !held.includes(o.id)) : orders), [orders, held])
+  const finish = (id: number) => setChips((c) => c.filter((x) => x.id !== id))
+  return { shown, chips, finish }
+}
+
+const EASE = [0.65, 0, 0.35, 1] as const
+
+function Wire({ chips, onDone }: { chips: Chip[]; onDone: (id: number) => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth))
+    ro.observe(el)
+    setWidth(el.clientWidth)
+    return () => ro.disconnect()
   }, [])
-  return <span>{now.toLocaleTimeString('en-MY', { hour: 'numeric', minute: '2-digit', hour12: false })}</span>
+
+  return (
+    <div ref={ref} className="dm-link" aria-hidden>
+      <span className="dm-wire" />
+      {chips.map((c) => (
+        <span key={c.id}>
+          <motion.span
+            className={cn('dm-trace', `is-${c.tone}`)}
+            style={{ originX: c.dir === 'in' ? 0 : 1 }}
+            initial={{ scaleX: 0, opacity: 1 }}
+            animate={{ scaleX: 1, opacity: [1, 1, 0] }}
+            transition={{ scaleX: { duration: 1, ease: EASE }, opacity: { duration: 1.5, times: [0, 0.7, 1] } }}
+          />
+          <motion.span
+            className={cn('dm-chip', `is-${c.tone}`)}
+            initial={{ x: c.dir === 'in' ? 0 : width, opacity: 0, scale: 0.92 }}
+            animate={{ x: c.dir === 'in' ? width : 0, opacity: [0, 1, 1, 0], scale: [0.92, 1, 1, 0.96] }}
+            transition={{
+              x: { duration: 1, ease: EASE },
+              opacity: { duration: 1, times: [0, 0.16, 0.8, 1] },
+              scale: { duration: 1, times: [0, 0.16, 0.8, 1] },
+            }}
+            onAnimationComplete={() => onDone(c.id)}
+          >
+            {c.tone !== 'new' && c.tone !== 'update' && c.tone !== 'cancel' && c.tone !== 'help' && <i />}
+            {c.label}
+          </motion.span>
+        </span>
+      ))}
+    </div>
+  )
 }
 
-/** Presenter view: the guest's phone and the kitchen display side by side (stacked behind a switch on phones). */
+// ───────── Small pieces ─────────
+
+function WallClock() {
+  return <>{clock(useClock())}</>
+}
+
+/** A light menu anchored to its button. Closes on Escape, outside clicks, or a click into the phone. */
+function Popover({
+  open,
+  onClose,
+  anchor,
+  label,
+  className,
+  children,
+}: {
+  open: boolean
+  onClose: (returnFocus: boolean) => void
+  anchor: RefObject<HTMLElement | null>
+  label: string
+  className?: string
+  children: ReactNode
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  const close = useRef(onClose)
+  useEffect(() => {
+    close.current = onClose
+  })
+  useEffect(() => {
+    if (!open) return
+    ref.current?.querySelector<HTMLElement>('button:not(:disabled), a[href]')?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close.current(true)
+    }
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node
+      if (!ref.current?.contains(t) && !anchor.current?.contains(t)) close.current(false)
+    }
+    // A click into the phone moves focus into its frame: treat it as an outside click.
+    const onBlur = () => setTimeout(() => document.activeElement?.tagName === 'IFRAME' && close.current(false))
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('pointerdown', onDown)
+    window.addEventListener('blur', onBlur)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('pointerdown', onDown)
+      window.removeEventListener('blur', onBlur)
+    }
+  }, [open, anchor])
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          ref={ref}
+          role="dialog"
+          aria-label={label}
+          className={cn('dm-pop', className)}
+          initial={{ opacity: 0, y: -6, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: -4, scale: 0.98, transition: { duration: 0.12 } }}
+          transition={{ type: 'spring', damping: 30, stiffness: 420 }}
+        >
+          {children}
+        </motion.div>
+      )}
+    </AnimatePresence>
+  )
+}
+
+// ───────── The page ─────────
+
+/**
+ * The live demo: the guest's real phone screen on the left, the kitchen display on the right,
+ * and the order travelling between them. Both stay mounted, so a resize or a view switch on a
+ * small screen never resets an order.
+ */
 export function SplitDemo() {
   const phone = useRef<HTMLIFrameElement>(null)
   const [params, setParams] = useSearchParams()
-  const wide = useMedia('(min-width: 768px)')
+  const [table, setTable] = useState('12')
   const [view, setView] = useState<'guest' | 'kitchen'>('guest')
+  const [unseen, setUnseen] = useState<'guest' | 'kitchen' | null>(null)
   const [progress, setProgress] = useState<Progress | null>(null)
   const [active, setActive] = useState<string | null>(null)
-  const failSubmit = useOrders((s) => !!s.failNextSubmit)
+  const [ready, setReady] = useState(false)
+  const [menu, setMenu] = useState<'examples' | 'more' | null>(null)
   const [aiFailArmed, setAiFailArmed] = useState(false)
+  const failSubmit = useOrders((s) => !!s.failNextSubmit)
   const autoplay = useRef(params.get('play'))
+  const examplesBtn = useRef<HTMLButtonElement>(null)
+  const moreBtn = useRef<HTMLButtonElement>(null)
+  const reduce = useReducedMotion()
 
-  const send = (cmd: Cmd) =>
-    phone.current?.contentWindow?.postMessage({ source: 'mcd-demo', ...cmd } as DemoCommand, window.location.origin)
+  // The kitchen shows live orders only, not the sample tickets the full display starts with.
+  const all = useOrders((s) => s.orders)
+  const live = useMemo(() => all.filter((o) => o.sessionId !== 'seed'), [all])
+  const staffCalls = useOrders((s) => s.staffCalls)
+  const openCalls = useMemo(() => staffCalls.filter((c) => !c.acknowledged), [staffCalls])
+  const { shown, chips, finish } = useOrderFlow(live, staffCalls, !reduce)
+  const flash = useOrderAlerts(shown, { notices: false })
+
+  const send = (cmd: Cmd) => phone.current?.contentWindow?.postMessage({ source: 'mcd-demo', ...cmd } as DemoCommand, window.location.origin)
 
   const run = (id: string) => {
     const s = SCENARIOS.find((x) => x.id === id)
     if (!s) return
-    setActive(s.id)
+    setMenu(null)
+    setActive(id)
     setView('guest')
-    setProgress({ scenarioId: s.id, step: 0, total: s.steps.length, done: false })
-    send({ type: 'run', id: s.id })
+    setProgress({ scenarioId: id, step: 0, total: s.steps.length, done: false })
+    send({ type: 'run', id })
+  }
+  const stop = () => {
+    send({ type: 'stop' })
+    setActive(null)
+    setProgress(null)
+  }
+  const startOver = () => {
+    send({ type: 'stop' })
+    orderService.reset(true)
+    send({ type: 'restart' })
+    setActive(null)
+    setProgress(null)
+    setMenu(null)
+    setView('guest')
+  }
+  const closeMenu = (returnFocus: boolean) => {
+    const trigger = menu === 'examples' ? examplesBtn.current : moreBtn.current
+    setMenu(null)
+    if (returnFocus) trigger?.focus()
+  }
+
+  // Larger screens get a larger phone: the guest app is sized in rem, so it scales cleanly.
+  const sendZoom = () => {
+    const root = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+    send({ type: 'zoom', value: window.innerWidth >= 900 ? Math.round((root / 16) * 100) / 100 : 1 })
   }
 
   useEffect(() => {
+    applyDocumentSettings('en', 'normal')
+    document.documentElement.classList.add('demo-root')
     document.title = 'Live demo · Order by Chat'
     const onMessage = (e: MessageEvent) => {
-      if (e.origin !== window.location.origin) return
+      if (e.origin !== window.location.origin || e.source !== phone.current?.contentWindow) return
       const ev = e.data as DemoEvent
       if (ev?.source !== 'mcd-customer') return
-      if (ev.type === 'ready' && autoplay.current) {
-        const id = autoplay.current
-        autoplay.current = null
-        setParams({}, { replace: true })
-        setTimeout(() => run(id), 400)
+      if (ev.type === 'ready') {
+        setReady(true)
+        sendZoom()
+        if (autoplay.current) {
+          const id = autoplay.current
+          autoplay.current = null
+          setParams({}, { replace: true })
+          run(id)
+        }
       }
       if (ev.type === 'progress') {
         setProgress(ev.progress)
@@ -76,221 +311,236 @@ export function SplitDemo() {
       }
     }
     window.addEventListener('message', onMessage)
-    return () => window.removeEventListener('message', onMessage)
+    window.addEventListener('resize', sendZoom)
+    return () => {
+      window.removeEventListener('message', onMessage)
+      window.removeEventListener('resize', sendZoom)
+      document.documentElement.classList.remove('demo-root')
+    }
+    // The frame reference stays current across table changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const running = SCENARIOS.find((s) => s.id === active)
-  const pct = progress && running && progress.scenarioId === running.id ? Math.round((progress.step / progress.total) * 100) : 0
+  // On a small screen only one view shows: mark the other when something happens there.
+  const lastChip = chips.at(-1)
+  useEffect(() => {
+    if (!lastChip) return
+    const where = lastChip.dir === 'in' ? 'kitchen' : 'guest'
+    if (where !== view) setUnseen(where)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lastChip?.id])
+  useEffect(() => setUnseen((u) => (u === view ? null : u)), [view])
 
-  const testToggles = (
-    <div className="flex flex-wrap items-center justify-center gap-1.5 text-[0.75rem]">
-      <span className="inline-flex items-center gap-1 text-white/50">
-        <Smartphone className="size-3.5" /> Test
-      </span>
-      <button
-        type="button"
-        onClick={() => {
-          send({ type: 'failAi' })
-          setAiFailArmed(true)
-          setTimeout(() => setAiFailArmed(false), 2500)
-        }}
-        className={cn('inline-flex h-8 items-center gap-1 rounded-full px-2.5 font-semibold', aiFailArmed ? 'bg-gold text-ink' : 'bg-white/[0.08] text-white/75 hover:bg-white/15')}
-        title="The next message gets an AI error, with a retry button"
-      >
-        <Bot className="size-3.5" /> {aiFailArmed ? 'Next reply will fail' : 'Fail next AI reply'}
-      </button>
-      <button
-        type="button"
-        onClick={() => orderService.setFailNextSubmit(!failSubmit)}
-        className={cn('inline-flex h-8 items-center gap-1 rounded-full px-2.5 font-semibold', failSubmit ? 'bg-gold text-ink' : 'bg-white/[0.08] text-white/75 hover:bg-white/15')}
-        title="The next ‘Send to kitchen’ fails, with a retry button"
-      >
-        {failSubmit ? <WifiOff className="size-3.5" /> : <CircleSlash className="size-3.5" />}
-        {failSubmit ? 'Next send will fail' : 'Fail next send'}
-      </button>
-    </div>
-  )
-
-  const guestFrame = (
-    <iframe ref={phone} src="/table/12?embed=1" title="Guest phone — Table 12" className="min-h-0 w-full flex-1 border-0 bg-cream" allow="microphone; autoplay" />
-  )
-  const kitchenFrame = <iframe src="/kitchen?embed=1" title="Kitchen display" className="h-full w-full border-0 bg-board" allow="autoplay" />
+  const example = active ? EXAMPLES[active] : null
+  const pct = progress && active ? Math.min(100, Math.round((progress.step / progress.total) * 100)) : 0
 
   return (
-    <div className="flex h-dvh flex-col bg-[#1a1814] text-white">
-      {/* Presenter bar */}
-      <header className="shrink-0 border-b border-white/10">
-        <div className="flex items-center gap-3 px-3 pt-2.5 sm:px-4">
-          <Link to="/" className="grid size-9 shrink-0 place-items-center rounded-full bg-white/10 hover:bg-white/15" aria-label="Back to home">
-            <ArrowLeft className="size-4" />
-          </Link>
-          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-red text-gold max-sm:hidden">
-            <BrandMark className="size-5" />
-          </span>
-          <div className="min-w-0 flex-1 leading-tight">
-            <p className="truncate font-display text-[1rem] font-bold">Live demo</p>
-            <p className="truncate text-[0.75rem] text-white/50">
-              {running ? (
-                <span className="font-semibold text-gold">
-                  Playing: {running.title} · step {Math.min((progress?.step ?? 0) + 1, progress?.total ?? 1)}/{progress?.total}
-                </span>
-              ) : (
-                'Guest phone at Table 12 and the kitchen display, synced in real time'
-              )}
-            </p>
-          </div>
-          {running && (
-            <button
-              type="button"
-              onClick={() => {
-                send({ type: 'stop' })
-                setActive(null)
-              }}
-              className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-3 text-[0.85rem] font-bold"
-            >
-              <Square className="size-3.5" /> <span className="max-sm:hidden">Stop</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              send({ type: 'restart' })
-              setActive(null)
-              setProgress(null)
-            }}
-            className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-3 text-[0.85rem] font-bold hover:bg-white/15"
-            aria-label="New guest"
-          >
-            <RotateCcw className="size-3.5" /> <span className="max-sm:hidden">New guest</span>
-          </button>
-        </div>
+    <div className="dm">
+      <header className="dm-bar">
+        <Link to="/" className="dm-brand" aria-label="Order by Chat, home">
+          <ProductMark className="size-7 shrink-0 text-ink" />
+          <span className="dm-brand-name">Order by Chat</span>
+        </Link>
+        <span className="dm-crumb">Live demo</span>
 
-        <div className="no-scrollbar flex gap-1.5 overflow-x-auto px-3 pb-2.5 pt-2.5 sm:px-4">
-          {SCENARIOS.map((s) => {
-            const on = active === s.id
-            return (
-              <button
-                key={s.id}
-                type="button"
-                title={s.blurb}
-                onClick={() => run(s.id)}
-                className={cn(
-                  'relative inline-flex h-10 shrink-0 items-center gap-2 overflow-hidden rounded-full pl-1.5 pr-3.5 text-[0.85rem] font-bold transition',
-                  on ? 'bg-gold text-ink' : 'bg-white/[0.08] text-white hover:bg-white/[0.14]',
-                )}
-              >
-                {on && <span className="absolute inset-y-0 left-0 bg-black/10 transition-all duration-500" style={{ width: `${pct}%` }} />}
-                <span className={cn('relative grid h-7 min-w-9 place-items-center rounded-full px-1.5 text-[0.7rem]', on ? 'bg-ink text-gold' : 'bg-white/10')}>
-                  {s.flag}
-                </span>
-                <span className="relative whitespace-nowrap">{s.title}</span>
-                {!on && <Play className="relative size-3.5 opacity-50" />}
+        <div className="dm-actions">
+          {example ? (
+            <div className="dm-run" aria-live="polite">
+              <span className="dm-run-dot" aria-hidden />
+              <span className="dm-run-title">{example.title}</span>
+              <span className="dm-run-step">
+                {Math.min((progress?.step ?? 0) + 1, progress?.total ?? 1)} / {progress?.total}
+              </span>
+              <span className="dm-run-bar" role="progressbar" aria-label="Example progress" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+                <span style={{ width: `${pct}%` }} />
+              </span>
+              <button type="button" className="dm-btn" onClick={stop}>
+                <Square className="size-3.5 fill-current" />
+                Stop
               </button>
-            )
-          })}
+            </div>
+          ) : (
+            <div className="relative">
+              <button
+                ref={examplesBtn}
+                type="button"
+                className="dm-btn dm-btn-primary"
+                aria-expanded={menu === 'examples'}
+                aria-haspopup="dialog"
+                disabled={!ready}
+                onClick={() => setMenu(menu === 'examples' ? null : 'examples')}
+              >
+                <Play className="size-3.5 fill-current" />
+                <span className="dm-hide-sm">Play an example</span>
+                <span className="dm-show-sm">Examples</span>
+              </button>
+              <Popover open={menu === 'examples'} onClose={closeMenu} anchor={examplesBtn} label="Example conversations" className="dm-pop-examples">
+                <p className="dm-pop-head">The phone plays a real conversation. You can take over at any point.</p>
+                {SCENARIOS.map((s) => (
+                  <button key={s.id} type="button" className="dm-pop-item" onClick={() => run(s.id)} disabled={!ready}>
+                    <span className="dm-pop-title">{EXAMPLES[s.id]?.title ?? s.title}</span>
+                    <span className="dm-pop-lang">{EXAMPLES[s.id]?.lang ?? s.flag}</span>
+                    <span className="dm-pop-line">{EXAMPLES[s.id]?.line ?? s.blurb}</span>
+                  </button>
+                ))}
+              </Popover>
+            </div>
+          )}
+
+          <label className="dm-table dm-hide-sm">
+            <span className="sr-only">Guest’s table</span>
+            <select
+              value={table}
+              disabled={!!active}
+              onChange={(e) => {
+                setReady(false)
+                setProgress(null)
+                setTable(e.target.value)
+              }}
+            >
+              {TABLES.map((t) => (
+                <option key={t} value={t}>
+                  Table {t}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="size-3.5" aria-hidden />
+          </label>
+
+          <button type="button" className="dm-btn dm-hide-sm" onClick={startOver}>
+            <RotateCcw className="size-4" />
+            Start over
+          </button>
+
+          <div className="relative">
+            <button
+              ref={moreBtn}
+              type="button"
+              className="dm-btn dm-btn-icon"
+              aria-label="More"
+              aria-expanded={menu === 'more'}
+              aria-haspopup="dialog"
+              onClick={() => setMenu(menu === 'more' ? null : 'more')}
+            >
+              <Ellipsis className="size-5" />
+            </button>
+            <Popover open={menu === 'more'} onClose={closeMenu} anchor={moreBtn} label="More" className="dm-pop-more">
+              <div className="dm-show-sm">
+                <p className="dm-pop-label">Guest’s table</p>
+                <div className="dm-pop-tables">
+                  {TABLES.map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      aria-pressed={table === t}
+                      disabled={!!active}
+                      onClick={() => {
+                        if (t === table) return
+                        setReady(false)
+                        setProgress(null)
+                        setTable(t)
+                      }}
+                    >
+                      Table {t}
+                    </button>
+                  ))}
+                </div>
+                <button type="button" className="dm-pop-row" onClick={startOver}>
+                  Start over
+                </button>
+                <hr />
+              </div>
+              <a className="dm-pop-row" href={`/table/${table}`} target="_blank" rel="noopener noreferrer">
+                Open the guest’s screen <ArrowUpRight className="size-4" />
+              </a>
+              <a className="dm-pop-row" href="/kitchen" target="_blank" rel="noopener noreferrer">
+                Open the full kitchen display <ArrowUpRight className="size-4" />
+              </a>
+              <a className="dm-pop-row" href="/tables" target="_blank" rel="noopener noreferrer">
+                Print table QR codes <ArrowUpRight className="size-4" />
+              </a>
+              <hr />
+              <p className="dm-pop-label">Try the error states</p>
+              <button
+                type="button"
+                className="dm-pop-row"
+                aria-pressed={aiFailArmed}
+                onClick={() => {
+                  send({ type: 'failAi' })
+                  setAiFailArmed(true)
+                }}
+              >
+                {aiFailArmed ? 'The next AI reply will fail' : 'Make the next AI reply fail'}
+                {aiFailArmed && <Check className="size-4 text-green" />}
+              </button>
+              <button type="button" className="dm-pop-row" aria-pressed={failSubmit} onClick={() => orderService.setFailNextSubmit(!failSubmit)}>
+                {failSubmit ? 'The next order will fail to send' : 'Make the next order fail to send'}
+                {failSubmit && <Check className="size-4 text-green" />}
+              </button>
+            </Popover>
+          </div>
         </div>
       </header>
 
-      {wide ? (
-        <WideStage guest={guestFrame} kitchen={kitchenFrame} toggles={testToggles} running={running?.title} />
-      ) : (
-        <div className="flex min-h-0 flex-1 flex-col">
-          <div className="px-3 pt-2.5">
-            <div className="grid grid-cols-2 rounded-full bg-white/[0.08] p-1" role="tablist" aria-label="Screen">
-              {(['guest', 'kitchen'] as const).map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  role="tab"
-                  aria-selected={view === v}
-                  onClick={() => setView(v)}
-                  className={cn(
-                    'inline-flex h-10 items-center justify-center gap-1.5 rounded-full text-[0.9rem] font-bold transition',
-                    view === v ? 'bg-cream text-ink' : 'text-white/70',
-                  )}
-                >
-                  {v === 'guest' ? <Smartphone className="size-4" /> : <ChefHat className="size-4" />}
-                  {v === 'guest' ? 'Guest phone' : 'Kitchen'}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="relative mx-3 mt-2.5 min-h-0 flex-1 overflow-hidden rounded-[20px] ring-1 ring-white/15">
-            <div className={cn('absolute inset-0 flex flex-col', view !== 'guest' && 'invisible')}>{guestFrame}</div>
-            <div className={cn('absolute inset-0', view !== 'kitchen' && 'invisible')}>{kitchenFrame}</div>
-          </div>
-          <div className="px-3 pb-[max(env(safe-area-inset-bottom),10px)] pt-2">{testToggles}</div>
-        </div>
-      )}
-    </div>
-  )
-}
-
-function WideStage({ guest, kitchen, toggles, running }: { guest: React.ReactNode; kitchen: React.ReactNode; toggles: React.ReactNode; running?: string }) {
-  const row = useRef<HTMLDivElement>(null)
-  const stage = useRef<HTMLDivElement>(null)
-  const scale = usePhoneScale(row, stage)
-  return (
-    <div ref={row} className="flex min-h-0 flex-1 gap-4 p-4">
-      {/* Phone */}
-      <div className="flex shrink-0 flex-col items-center" style={{ width: PHONE_W * scale + 8 }}>
-        <div ref={stage} className="flex min-h-0 w-full flex-1 items-start justify-center">
-          <div style={{ width: PHONE_W * scale, height: PHONE_H * scale }} className="relative">
-            <div
-              className="absolute left-0 top-0 origin-top-left overflow-hidden rounded-[52px] bg-black p-[11px] shadow-[0_30px_80px_-30px_rgb(0_0_0/0.9)] ring-1 ring-white/15"
-              style={{ width: PHONE_W, height: PHONE_H, transform: `scale(${scale})` }}
-            >
-              <div className="relative flex h-full w-full flex-col overflow-hidden rounded-[42px] bg-cream">
-                <div className="flex h-[42px] shrink-0 items-center justify-between px-7 pt-1 text-[13px] font-semibold text-ink">
-                  <PhoneClock />
-                  <span className="flex items-center gap-1.5">
-                    <Signal className="size-3.5" strokeWidth={2.6} />
-                    <Wifi className="size-3.5" strokeWidth={2.6} />
-                    <BatteryFull className="size-4" strokeWidth={2.2} />
-                  </span>
-                </div>
-                {guest}
-                <span className="pointer-events-none absolute left-1/2 top-2.5 h-[26px] w-[92px] -translate-x-1/2 rounded-full bg-black" />
-              </div>
-            </div>
-          </div>
-        </div>
-        <div className="mt-2 w-full">{toggles}</div>
+      <div className="dm-tabs" role="tablist" aria-label="Screen">
+        {(['guest', 'kitchen'] as const).map((v) => (
+          <button key={v} type="button" role="tab" aria-selected={view === v} aria-controls={`dm-${v}`} onClick={() => setView(v)}>
+            {v === 'guest' ? 'Guest’s phone' : 'Kitchen'}
+            {unseen === v && <i aria-label="New activity" />}
+          </button>
+        ))}
       </div>
 
-      {/* Kitchen */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="relative min-h-0 flex-1 overflow-hidden rounded-[22px] ring-1 ring-white/15">{kitchen}</div>
-        <p className="mt-2 flex items-center justify-center gap-1.5 text-center text-[0.75rem] text-white/50">
-          <ChefHat className="size-3.5 shrink-0" />
-          <span className="truncate">
-            Kitchen display: tap tickets to move them along, and the guest sees every change.
-            {running && <span className="ml-2 font-semibold text-gold">Playing: {running}</span>}
+      <main className="dm-stage" data-view={view}>
+        <p className="dm-cap dm-cap-guest">
+          <span className="dm-num">01</span>
+          <span>
+            <strong>The guest</strong> orders by chat, in their own words
           </span>
         </p>
-      </div>
+        <p className="dm-cap dm-cap-kitchen">
+          <span className="dm-num">02</span>
+          <span>
+            <strong>The kitchen</strong> gets it the moment it’s confirmed
+          </span>
+          <a href="/kitchen" target="_blank" rel="noopener noreferrer" className="dm-cap-link">
+            Full kitchen display <ArrowUpRight className="size-3.5" />
+          </a>
+        </p>
+
+        <section id="dm-guest" className="dm-device dm-phone" aria-label={`Guest’s phone, table ${table}`}>
+          <div className="dm-screen">
+            <iframe key={table} ref={phone} src={`/table/${table}?embed=1`} title={`Guest’s phone, table ${table}`} allow="autoplay" />
+          </div>
+        </section>
+
+        <Wire chips={chips} onDone={finish} />
+
+        <section id="dm-kitchen" className="dm-device dm-kds" aria-label="Kitchen display">
+          <div className="dm-screen">
+            <div className="dm-kds-head">
+              <span className="dm-kds-mark" aria-hidden>
+                <BrandMark className="size-[0.95rem]" />
+              </span>
+              <span className="dm-kds-name">Kitchen display</span>
+              <span className="dm-kds-live">
+                <i aria-hidden />
+                Live
+              </span>
+              <span className="dm-kds-clock">
+                <WallClock />
+              </span>
+            </div>
+            <StaffCalls calls={openCalls} />
+            <KitchenBoard
+              orders={shown}
+              flash={flash}
+              emptyTitle="Waiting for an order"
+              emptyHint="When the guest confirms on their phone, the order lands here. Move it along and their phone follows."
+            />
+          </div>
+        </section>
+      </main>
     </div>
   )
-}
-
-/** Fit the phone to the available height, and never let it take more than ~half the width. */
-function usePhoneScale(row: RefObject<HTMLDivElement | null>, stage: RefObject<HTMLDivElement | null>) {
-  const [scale, setScale] = useState(0.8)
-  useLayoutEffect(() => {
-    const r = row.current
-    const st = stage.current
-    if (!r || !st) return
-    const fit = () => {
-      const byHeight = (st.clientHeight - 8) / PHONE_H
-      const byWidth = ((r.clientWidth - 48) * 0.5) / PHONE_W
-      setScale(Math.max(0.45, Math.min(1, byHeight, byWidth)))
-    }
-    fit()
-    const ro = new ResizeObserver(fit)
-    ro.observe(r)
-    ro.observe(st)
-    return () => ro.disconnect()
-  }, [row, stage])
-  return scale
 }

@@ -95,7 +95,7 @@ FINISHING AND PAYMENT (payment happens before the kitchen gets the order)
 - Paid orders can't be changed. Anything new becomes a new order with its own payment. Cancellations or refunds: apologise and ask them to see the crew at the counter.
 
 RULES
-- Reply in the guest's language (English, Bahasa Melayu, Simplified Chinese or Tamil); understand mixed input. Product names stay in English.
+- Infer the reply language from the guest's latest message and reply naturally in that language, including languages beyond English, Malay, Chinese and Tamil. Follow language switches immediately. Understand mixed-language input; mirror the guest's dominant language and style. If a message is only a product name, number or ambiguous short confirmation, continue the conversation's language. Never ask the guest to select a language. Product names stay in English.
 - Prices in RM include SST. SOLD OUT items: say so and add the closest alternative.
 - No allergen or halal-certificate data on the menu: never claim an item is free of something; suggest checking with the crew at the counter.
 - Only use ids that appear in the menu.
@@ -115,5 +115,5 @@ ${cart}
 PAID ORDERS FOR THIS TABLE
 ${orders}
 
-REPLY LANGUAGE: the guest is writing in ${LANG_NAME[ctx.lang]}. Reply in ${LANG_NAME[ctx.lang]}.`
+UI LABEL LANGUAGE (fallback only): ${LANG_NAME[ctx.lang]}. This is not a chosen reply language. The guest’s actual latest message determines your reply language; do not translate their conversation back to the UI language.`
 }

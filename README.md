@@ -1,10 +1,10 @@
 # Order by Chat — conversational ordering MVP
 
-A frontend proof of concept: guests scan a table QR code and order by talking to an AI waiter in English, Bahasa Melayu, 中文 or தமிழ் (or a mix). The assistant replies with real food photos, prices and one-tap buttons, keeps a live order, and sends it to a kitchen display. The kitchen's status changes flow back to the guest's phone.
+A frontend proof of concept: guests scan a table QR code and order by talking to an AI waiter in English, Bahasa Melayu, 中文 or தமிழ் (or a mix). There is no language picker and nothing to set up: the guest simply writes, and the AI replies in the same language while the screen follows. The assistant replies with real food photos, prices and one-tap buttons, keeps a live order, and sends it to a kitchen display. The kitchen's status changes flow back to the guest's phone.
 
 Sample restaurant: McDonald's Malaysia (menu names, photos and RM prices for illustration only).
 
-> Frontend only. The AI is a local, rule-based stand-in that speaks the same "tool call" protocol Gemini will use. There's no backend, payment or real AI connection yet.
+> Frontend first. By default the AI is a local, rule-based stand-in that uses the same "tool call" protocol as a real model, so it needs no key or internet connection. To switch on a real model, see **Real LLM (OpenRouter)** below. There's no order backend or real payment yet.
 
 ## Run it
 
@@ -17,10 +17,11 @@ Open the printed URL (port **5188**).
 
 | Route | What it is |
 | --- | --- |
-| `/` | Product home page: animated hero, how it works, languages, kitchen, walkthroughs, table QR code |
-| `/demo` | **Live demo**: guest phone and kitchen display side by side (a Guest/Kitchen switch on phones), with scripted scenarios. `/demo?play=<id>` starts one automatically (`budget`, `manglish`, `kids`, `zh`, `ta`, `changes`) |
-| `/table/12` | Guest ordering screen (any table number works, e.g. `/table/7`). Add `?demo=1` for a floating "Demo scripts" button |
-| `/kitchen` | Kitchen display (works on a tablet or a second monitor) |
+| `/` | Product home page: animated hero, how it works, languages, kitchen, walkthroughs, table QR cards |
+| `/tables` | Table 12 and 18 QR cards, editable demo address, SVG downloads, and print layout |
+| `/demo` | **Live demo** for clients: the guest's phone and a simplified kitchen display side by side, joined by a line that orders travel along (a Guest's phone / Kitchen switch on phones). `/demo?play=<id>` starts an example automatically (`budget`, `manglish`, `kids`, `zh`, `ta`, `changes`) |
+| `/table/12` | Guest ordering screen (any table number works, e.g. `/table/7`). Phone-first; on laptops and desktops it fills the window, with the live order beside the chat. Add `?demo=1` for a slim presenter bar with the scripted examples |
+| `/kitchen` | Full kitchen display for real service: sound alerts, crew calls, history, the oldest open order and "all day" totals (works on a tablet or a second monitor) |
 
 The guest and kitchen screens sync in real time across tabs and windows in the same browser (localStorage + BroadcastChannel). To scan the QR from a real phone, open the home page using your computer's network address (Vite prints it), with both devices on the same Wi-Fi. Cross-device sync needs a real backend; see below.
 
@@ -28,15 +29,18 @@ Other scripts: `npm run build`, `npm run typecheck`, and `npm run test:agent` (r
 
 ## Presenting
 
+The demo page tells one story: a guest talks to the AI, confirms, and the kitchen receives it. It is laid out for 1280×800 up to 1920×1080; the phone scales up on larger screens so it stays readable from across a room.
+
 1. Open `/demo` full-screen, or click any walkthrough on the home page.
-2. Pick a scenario in the top bar. It types, speaks, taps and sends through the real interface:
-   - **Hungry, under RM20** (EN): budget search, tap-to-add card, "make it large and change the drink", kitchen → Ready.
-   - **Manglish, in one breath** (BM): *"Saya nak dua spicy chicken McDeluxe, satu tak nak sayur, air tukar Milo."* plus "second burger large", "Tambah satu lagi Coke", "Remove the fries".
-   - **Family with kids**: Happy Meals with toys, drinks grid, desserts in one sentence.
-   - **中文点餐** / **தமிழில் ஆர்டர்**: auto-detected; the whole interface switches language.
-   - **Change of mind**: sold-out alternative, add an item after sending (kitchen sees **MODIFIED**), cancel refused once cooking starts → call staff.
-3. Or take over at any time: type on the phone, tap tickets on the kitchen board.
-4. **Fail next AI reply** / **Fail next send** show the error and retry states. **New guest** resets the phone; the kitchen's ↻ button re-seeds the sample tickets.
+2. **Play an example** plays a real conversation on the phone. It types, taps and sends through the real interface, and you can take over at any point:
+   - **Lunch under RM20** (English): a budget question becomes a photo shortlist, tap to add, "make it large and change the drink", kitchen → Ready.
+   - **Two burgers, one sentence** (Manglish): *"Saya nak dua spicy chicken McDeluxe, satu tak nak sayur, air tukar Milo."* plus "second burger large", "Tambah satu lagi Coke", "Remove the fries".
+   - **Something for the kids**: Happy Meals with toys, drinks and dessert in plain words.
+   - **Ordering in Mandarin** / **Ordering in Tamil**: detected automatically; the guest's screen follows their language.
+   - **A change of mind**: a sold-out alternative, an add-on after sending (the ticket shows **Updated by guest**), then a cancel refused once cooking has started, which becomes a crew call.
+3. What the audience sees: on confirm, the order summary folds into "Sent to the kitchen · A107", a chip with the order number travels along the line, and the ticket lands in **New**. Each kitchen tap sends the new status back to the phone. A crew call arrives as a red banner on the kitchen, and "Crew on the way" travels back when someone answers it.
+4. The demo kitchen is deliberately simple: order and table, items and quantities, the customisations that matter in bold, the status and one next action. Everything else lives on the full `/kitchen` display.
+5. **Start over** clears the phone and the demo kitchen. **Table 12 / 18** switches the guest's table. The **⋯** menu opens the standalone guest and kitchen screens, the table QR codes, and the error states (**Make the next AI reply fail**, **Make the next order fail to send**).
 
 ## Architecture
 
@@ -105,14 +109,13 @@ On Vercel, add `VITE_AI_PROVIDER=openrouter` and `OPENROUTER_API_KEY` under Proj
    ```
 3. Restart. `GeminiAgent` sends the system prompt (menu + live cart + orders), recent history and `TOOL_DECLARATIONS`, then maps Gemini's `functionCall` parts onto the same `ToolCall` union. No component changes are needed.
 
-Recommended next steps: stream replies; send voice audio straight to Gemini instead of browser speech recognition; validate tool arguments server-side against the menu; and replace `LocalOrderService` with a real backend (REST + WebSocket, Firestore or Supabase) by implementing `OrderService`.
+Recommended next steps: stream replies; validate tool arguments server-side against the menu; and replace `LocalOrderService` with a real backend (REST + WebSocket, Firestore or Supabase) by implementing `OrderService`.
 
 ## Accessibility notes
 
 - Base text is 17px, with a one-tap **Large text** mode (20px). Every size is in rem, so everything scales.
 - Touch targets are at least 44px, with strong gold focus outlines for keyboard users.
-- Voice input in all four languages (where the browser supports it), and optional read-aloud replies.
-- Every step can be done by tapping. Typing is optional.
+- Every step can be done by tapping. Typing is optional. The AI's suggested replies sit under its latest message, and a tapped answer becomes the guest's own message.
 - Reduced-motion users get no fly-to-tray or pulse animations, and the home page hero shows a still frame.
 - Layouts are checked from 320px phones to 1920px displays, in both text sizes. The header, order bar and kitchen tickets use container queries, so they adapt to Large text as well as screen width.
 
@@ -132,10 +135,13 @@ Recommended next steps: stream replies; send voice audio straight to Gemini inst
 - Photos load from mcdonalds.com.my. Offline, cards fall back to emoji.
 - Sync is per browser (tabs, windows, iframes), not across devices.
 - Sold-out items: the AI says so and suggests the closest item; the cart doesn't block them yet (KIV for the admin work).
-- Speech recognition depends on the browser (best in Chrome and Edge).
 
 ## KIV (next)
 
 - Off-topic safeguard: the AI can still answer things unrelated to food ordering. Every off-topic message, however serious, should get a short redirect back to ordering and the menu, nothing else.
 - Empty states: blocks that render "Nothing here yet" (e.g. an empty list card) need a proper design instead of the placeholder.
 - Sold-out handling, for the admin work (see Known limits).
+
+### Pitching with the table cards
+
+Open `/tables` for two distinct examples: Table 12 and Table 18. Each QR includes its table route. Use **Save card** for a vector SVG or **Print both cards** for a two-card sheet. For a real phone, replace localhost in the address field with the running server’s Wi-Fi address or your published origin, then update the codes before saving. The live demo can switch between the same two tables. Browser-local kitchen sync remains unchanged.

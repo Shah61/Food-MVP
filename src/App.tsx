@@ -9,7 +9,9 @@ const KitchenApp = lazy(() => loadKitchen().then((m) => ({ default: m.KitchenApp
 const Landing = lazy(() => loadLanding().then((m) => ({ default: m.Landing })))
 const SplitDemo = lazy(() => loadDemo().then((m) => ({ default: m.SplitDemo })))
 
-const isDark = (path: string) => path.startsWith('/kitchen')
+const TableCodes = lazy(() => import('@/features/tables/TableCodes').then((m) => ({ default: m.TableCodes })))
+
+const isSand = (path: string) => path.startsWith('/kitchen') || path.startsWith('/demo')
 
 /** Same mark as the pre-JS loading screen in index.html, so the hand-over is seamless. */
 function Splash() {
@@ -29,9 +31,9 @@ function Splash() {
 function RouteChrome() {
   const { pathname } = useLocation()
   useEffect(() => {
-    const dark = isDark(pathname)
-    document.documentElement.classList.toggle('boot-dark', dark)
-    document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#12110E' : '#F7F1E8')
+    const sand = isSand(pathname)
+    document.documentElement.classList.toggle('boot-sand', sand)
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', sand ? '#F6F3EE' : '#F7F1E8')
   }, [pathname])
   return null
 }
@@ -47,6 +49,7 @@ export function App() {
           <Route path="/order" element={<Navigate to="/table/12" replace />} />
           <Route path="/kitchen" element={<KitchenApp />} />
           <Route path="/demo" element={<SplitDemo />} />
+          <Route path="/tables" element={<TableCodes />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>

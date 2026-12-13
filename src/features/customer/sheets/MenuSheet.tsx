@@ -36,7 +36,7 @@ export function MenuSheet() {
           ))}
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-2.5 p-5">
+      <div className="guest-menu-grid grid grid-cols-2 gap-2.5 p-5">
         {productsIn(cat).map((p) => (
           <CompactCard key={p.id} productId={p.id} preset={p.meal && !p.meal.only && (cat === 'burgers' || cat === 'chicken') ? { mode: 'meal' } : {}} />
         ))}

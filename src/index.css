@@ -31,6 +31,14 @@
   --color-board-line: #39352d;
   --color-ticket: #fffbf2;
 
+  /* Warm neutrals for the kitchen display and the live demo */
+  --color-sand-50: #fdfcfa;
+  --color-sand-100: #f6f3ee;
+  --color-sand-200: #efebe4;
+  --color-sand-300: #e3ddd3;
+  --color-sand-400: #cfc7ba;
+  --color-gold-deep: #e3a008;
+
   --font-display: 'Bricolage Grotesque Variable', 'Figtree Variable', ui-sans-serif, system-ui, sans-serif;
   --font-sans: 'Figtree Variable', 'Noto Sans Tamil Variable', ui-sans-serif, system-ui, -apple-system, 'PingFang SC',
     'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
@@ -85,20 +93,20 @@
 
 /* Base type scale grows with the "Large text" setting (everything uses rem). */
 html {
-  font-size: 17px;
+  font-size: calc(17px * var(--embed-zoom, 1));
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
   /* No double-tap zoom (quick taps on + buttons stay taps); pinch-zoom still works. */
   touch-action: manipulation;
 }
 html[data-text='large'] {
-  font-size: 20px;
+  font-size: calc(20px * var(--embed-zoom, 1));
 }
 html[lang='ta'] {
-  font-size: 16px;
+  font-size: calc(16px * var(--embed-zoom, 1));
 }
 html[lang='ta'][data-text='large'] {
-  font-size: 19px;
+  font-size: calc(19px * var(--embed-zoom, 1));
 }
 
 body {
@@ -214,4 +222,121 @@ html.page-scroll body {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* The QR/embedded phone keeps its original layout. Tablets get a framed card
+   with room to read; laptops and desktops use the whole window, with a
+   persistent view of the same live order beside the chat. */
+@media (min-width: 768px) {
+  .guest-standalone {
+    padding: 16px;
+    background: radial-gradient(ellipse at top left, #fff7e5, transparent 65%), var(--color-cream-2);
+  }
+  .guest-standalone .guest-shell {
+    max-width: 760px;
+    overflow: hidden;
+    border: 1px solid var(--color-line-2);
+    border-radius: 28px;
+    box-shadow: 0 20px 60px -35px rgb(39 37 31 / 0.3);
+  }
+  .guest-standalone .guest-header {
+    max-width: none;
+    height: 5rem;
+    padding-inline: 24px;
+  }
+  .guest-standalone .guest-conversation {
+    container: guest / inline-size;
+  }
+  .guest-standalone .guest-scroller {
+    padding-inline: 28px;
+    scrollbar-gutter: stable;
+  }
+  .guest-standalone .guest-chat-content {
+    width: 100%;
+    max-width: 760px;
+    margin-inline: auto;
+  }
+  .guest-standalone .guest-dock-inner {
+    max-width: 816px;
+    padding: 14px 28px 18px;
+  }
+  .guest-standalone .guest-welcome {
+    padding-top: 32px;
+  }
+  .guest-standalone .guest-welcome h1 {
+    max-width: 650px;
+    font-size: clamp(2.45rem, 3.4vw, 3.15rem);
+    line-height: 1.07;
+  }
+  .guest-standalone .guest-sheet-overlay {
+    align-items: center;
+    padding: 32px;
+  }
+  .guest-standalone .guest-sheet {
+    max-width: 640px;
+    max-height: calc(var(--app-h, 100dvh) - 64px);
+    border-radius: 28px;
+  }
+  .guest-standalone .guest-sheet-full {
+    max-width: 800px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .guest-standalone {
+    padding: 0;
+    background: var(--color-cream);
+  }
+  .guest-standalone .guest-shell {
+    max-width: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .guest-standalone .guest-header {
+    padding-inline: 28px;
+  }
+  .guest-standalone .guest-order {
+    display: flex;
+    width: clamp(320px, 27vw, 380px);
+    flex-shrink: 0;
+  }
+  .guest-standalone .guest-tray {
+    display: none;
+  }
+  .guest-standalone .guest-dock {
+    background: var(--color-paper);
+  }
+  .guest-standalone .guest-menu-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Size cards to their conversation column, including when Large text is on. */
+@container guest (min-width: 36rem) {
+  .guest-standalone .guest-product-carousel {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    overflow: visible;
+  }
+  .guest-standalone .guest-product-carousel > article {
+    width: 100%;
+    min-width: 0;
+  }
+  .guest-standalone .guest-product-carousel > [aria-hidden] {
+    display: none;
+  }
+  .guest-standalone .guest-product-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) and (max-height: 740px) {
+  .guest-standalone .guest-header { height: 4.1rem; }
+  .guest-standalone .guest-order > div { padding: 18px; }
+  .guest-standalone .guest-order-empty > div { width: 120px; height: 120px; margin-bottom: 20px; }
+}
+
+@media (min-width: 1024px) and (max-width: 1199px) {
+  .guest-standalone .guest-order > div { padding: 20px; }
 }

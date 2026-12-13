@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { Check, ChefHat, Mic, Plus } from 'lucide-react'
+import { ArrowUp, Check, ChefHat, Plus } from 'lucide-react'
 import { BrandMark, FoodImage, Price } from '@/components/ui/primitives'
 import { say } from '@/ai/copy'
 import { getProduct } from '@/data/menu'
@@ -183,7 +183,7 @@ export function HeroStage() {
                   <b className="text-ink">{t('table')} 12</b> · Bangsar
                 </p>
               </div>
-              <span className="rounded-full border border-line bg-paper px-2 py-1 text-[0.64rem] font-bold">{LANG_META[s.lang].short}</span>
+
             </div>
 
             {/* Conversation */}
@@ -252,7 +252,7 @@ export function HeroStage() {
               <div className="flex items-center gap-2 rounded-full border border-line bg-paper py-1 pl-3.5 pr-1">
                 <TypedLine text={s.user} typing={state.step === TYPE} counter={typed} placeholder={t('composer.placeholder')} />
                 <span className="grid size-8 shrink-0 place-items-center rounded-full bg-red text-white">
-                  <Mic className="size-3.5" />
+                  <ArrowUp className="size-3.5" strokeWidth={2.6} />
                 </span>
               </div>
             </div>

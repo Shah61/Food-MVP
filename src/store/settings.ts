@@ -6,10 +6,8 @@ import { LANG_META, translate, type StringKey } from '@/i18n/strings'
 interface SettingsState {
   lang: Lang
   textSize: 'normal' | 'large'
-  speakReplies: boolean
   setLang: (lang: Lang) => void
   toggleTextSize: () => void
-  setSpeak: (on: boolean) => void
 }
 
 export const useSettings = create<SettingsState>()(
@@ -17,10 +15,8 @@ export const useSettings = create<SettingsState>()(
     (set) => ({
       lang: 'en',
       textSize: 'normal',
-      speakReplies: false,
       setLang: (lang) => set({ lang }),
       toggleTextSize: () => set((s) => ({ textSize: s.textSize === 'normal' ? 'large' : 'normal' })),
-      setSpeak: (speakReplies) => set({ speakReplies }),
     }),
     { name: 'mcd.settings.v1' },
   ),

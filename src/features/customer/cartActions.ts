@@ -13,7 +13,9 @@ export function flyToTray(from: Element | null | undefined, src: string) {
   const start = from.getBoundingClientRect()
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
-      const target = document.getElementById('tray-target')
+      const target = ['desktop-tray-target', 'tray-target']
+        .map((id) => document.getElementById(id))
+        .find((el) => el && el.getClientRects().length > 0)
       if (!target) return
       const end = target.getBoundingClientRect()
       const size = Math.min(start.width, start.height, 140)

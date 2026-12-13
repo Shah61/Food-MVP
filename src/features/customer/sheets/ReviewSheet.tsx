@@ -1,5 +1,8 @@
+import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { ChefHat, LoaderCircle, Pencil, ShoppingBag } from 'lucide-react'
+import { Check, ChefHat, LoaderCircle, Pencil, ShoppingBag } from 'lucide-react'
+import type { LineItem } from '@/data/types'
+import { cn } from '@/lib/cn'
 import { Sheet } from '@/components/ui/Sheet'
 import { FoodImage, Price, Stepper } from '@/components/ui/primitives'
 import { lineDetails, lineTitle, lineTotal, linesCount, linesTotal } from '@/lib/pricing'
@@ -17,10 +20,19 @@ export function ReviewSheet() {
   const close = useUi((u) => u.closeSheet)
   const openItem = useUi((u) => u.openItem)
   const openSheet = useUi((u) => u.openSheet)
-  const lines = useCart((s) => s.lines)
-  const note = useCart((s) => s.note)
+  const liveLines = useCart((s) => s.lines)
+  const liveNote = useCart((s) => s.note)
   const setNote = useCart((s) => s.setNote)
-  const editing = useCart((s) => s.editingOrderId)
+  const liveEditing = useCart((s) => s.editingOrderId)
+  // Sending empties the order before the sheet has slid away. Hold what was sent on screen
+  // until it's gone, so the guest sees their order leave, not a flash of "Nothing here yet".
+  const [held, setHeld] = useState<{ lines: LineItem[]; note: string; editing: string | null; state: 'sending' | 'sent' | 'done' } | null>(null)
+  useEffect(() => {
+    if (open) setHeld(null)
+  }, [open])
+  const lines = held?.lines ?? liveLines
+  const note = held?.note ?? liveNote
+  const editing = held ? held.editing : liveEditing
   const update = useCart((s) => s.update)
   const remove = useCart((s) => s.remove)
   const finishEdit = useCart((s) => s.finishEdit)
@@ -45,15 +57,36 @@ export function ReviewSheet() {
       </div>
       <button
         type="button"
-        disabled={submitting}
+        data-sheet-submit
+        disabled={submitting || !!held}
         onClick={async () => {
-          await submit()
+          const sending = { lines: liveLines, note: liveNote, editing: liveEditing ?? null }
+          setHeld({ ...sending, state: 'sending' })
+          const sent = await submit()
+          // Green only when the kitchen really has it. A refused or unchanged update keeps its items while the
+          // sheet closes; a failed send leaves the order in place, so the sheet shows it live again.
+          setHeld(sent ? { ...sending, state: 'sent' } : useCart.getState().lines.length ? null : { ...sending, state: 'done' })
           close()
         }}
-        className="flex min-h-[3.75rem] w-full items-center justify-center gap-2 rounded-2xl bg-red text-[1.12rem] font-bold text-white shadow-card transition hover:bg-red-dark active:scale-[0.98] disabled:opacity-80"
+        className={cn(
+          'flex min-h-[3.75rem] w-full items-center justify-center gap-2 rounded-2xl text-[1.12rem] font-bold text-white transition active:scale-[0.98]',
+          held?.state === 'sent' ? 'bg-green' : 'bg-red hover:bg-red-dark disabled:opacity-80',
+        )}
       >
-        {submitting ? <LoaderCircle className="size-5 animate-spin" /> : <ChefHat className="size-5" />}
-        {submitting ? t('review.sending') : editing ? t('review.sendUpdate') : t('review.send')}
+        {held?.state === 'sent' ? (
+          <Check className="size-5" strokeWidth={3} />
+        ) : submitting || held?.state === 'sending' ? (
+          <LoaderCircle className="size-5 animate-spin" />
+        ) : (
+          <ChefHat className="size-5" />
+        )}
+        {held?.state === 'sent'
+          ? t('toast.sent')
+          : submitting || held?.state === 'sending'
+            ? t('review.sending')
+            : editing
+              ? t('review.sendUpdate')
+              : t('review.send')}
       </button>
       <p className="text-center text-[0.82rem] text-muted [@media(max-height:700px)]:hidden">{t('review.payNote')}</p>
     </div>
@@ -86,7 +119,7 @@ export function ReviewSheet() {
         </div>
       ) : (
         <div className="px-5 pb-5">
-          <ul className="divide-y divide-dashed divide-line-2 rounded-[22px] bg-paper px-4 shadow-card ring-1 ring-line">
+          <ul className="divide-y divide-dashed divide-line-2 rounded-[22px] bg-paper px-4 ring-1 ring-line">
             <AnimatePresence initial={false}>
               {lines.map((l) => (
                 <motion.li key={l.id} layout exit={{ opacity: 0, height: 0 }} className="py-3.5">

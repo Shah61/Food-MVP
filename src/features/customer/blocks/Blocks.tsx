@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import {
   Bell,
@@ -83,7 +83,7 @@ function ComboRow({ combo, label }: { combo: Extract<UIBlock, { type: 'combos' }
   const [done, setDone] = useState(false)
   const [el, setEl] = useState<HTMLDivElement | null>(null)
   return (
-    <div className="flex items-center gap-3 rounded-[22px] border border-line bg-paper p-2.5 pr-3 shadow-card">
+    <div className="flex items-center gap-3 rounded-[22px] border border-line bg-paper p-2.5 pr-3">
       <div ref={setEl} className="relative h-[4.2rem] w-[5.5rem] shrink-0">
         <FoodImage productId={combo.items[0].productId} className="absolute left-0 top-0 size-[4.2rem] rounded-full" imgClassName="p-1.5" />
         <FoodImage productId={combo.items[1].productId} className="absolute -bottom-1 right-0 size-[2.9rem] rounded-full ring-4 ring-paper" imgClassName="p-1" />
@@ -100,7 +100,7 @@ function ComboRow({ combo, label }: { combo: Extract<UIBlock, { type: 'combos' }
           setDone(true)
           setTimeout(() => setDone(false), 1400)
         }}
-        className={cn('grid size-12 shrink-0 place-items-center rounded-full text-white shadow-card transition active:scale-90', done ? 'bg-green' : 'bg-red')}
+        className={cn('grid size-12 shrink-0 place-items-center rounded-full text-white transition active:scale-90', done ? 'bg-green' : 'bg-red')}
       >
         {done ? <Check className="size-5" strokeWidth={3} /> : <Plus className="size-6" strokeWidth={3} />}
       </button>
@@ -165,11 +165,10 @@ function ChangeRow({ c }: { c: OrderChange }) {
 
 function ChangesCard({ block }: { block: Extract<UIBlock, { type: 'changes' }> }) {
   const t = useT()
-  const openSheet = useUi((u) => u.openSheet)
   const kinds = new Set(block.changes.map((c) => c.kind))
   const headline = kinds.size === 1 && kinds.has('added') ? t('toast.added') : kinds.size === 1 && kinds.has('removed') ? t('toast.removed') : t('toast.updated')
   return (
-    <div className="overflow-hidden rounded-[24px] border border-line bg-paper shadow-card">
+    <div className="overflow-hidden rounded-[24px] border border-line bg-paper">
       <div className="flex items-center gap-2.5 border-b border-dashed border-line-2 px-4 py-3">
         <span className="grid size-7 place-items-center rounded-full bg-green text-white">
           <Check className="size-4" strokeWidth={3} />
@@ -182,23 +181,11 @@ function ChangesCard({ block }: { block: Extract<UIBlock, { type: 'changes' }> }
           <ChangeRow key={i} c={c} />
         ))}
       </ul>
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 bg-cream-2/70 px-4 py-3">
-        <div className="whitespace-nowrap">
-          <p className="text-[0.78rem] font-semibold uppercase tracking-wide text-muted">
-            {t('review.total')} · {block.count === 1 ? t('tray.item') : t('tray.items', { n: block.count })}
-          </p>
-          <Price value={block.total} className="text-[1.35rem]" />
-        </div>
-        {!HANDS_FREE && (
-          <button
-            type="button"
-            onClick={() => openSheet('review')}
-            className="ml-auto inline-flex min-h-12 items-center gap-1 whitespace-nowrap rounded-full bg-ink px-4 font-semibold text-cream transition active:scale-95"
-          >
-            {t('tray.review')}
-            <ChevronRight className="size-5" />
-          </button>
-        )}
+      <div className="flex items-baseline justify-between gap-3 border-t border-line px-4 py-3">
+        <p className="text-[0.9rem] text-muted">
+          {t('review.total')} · {block.count === 1 ? t('tray.item') : t('tray.items', { n: block.count })}
+        </p>
+        <Price value={block.total} className="text-[1.25rem]" />
       </div>
     </div>
   )
@@ -212,20 +199,14 @@ function ChoicesView({ block, messageId, active }: { block: Extract<UIBlock, { t
   // "Is that all?" only on the newest reply; older copies step aside.
   const finish = block.options[0]?.id.startsWith('f_')
   const latest = useChat((s) => s.messages.findLast((m) => m.role === 'assistant')?.id === messageId)
-  if (finish && !latest && !selected) return null
-  if (selected) {
-    return (
-      <div className="inline-flex items-center gap-2 rounded-full bg-cream-2 px-3 py-1.5 text-[0.9rem] font-semibold text-muted">
-        <Check className="size-4 text-green" strokeWidth={3} /> {selected.label}
-      </div>
-    )
-  }
+  // Once answered, the guest's own reply (tapped or typed) is the record, so the buttons step aside.
+  if (selected || (finish && !latest)) return null
   const tone = (o: ChoiceOption) =>
     o.tone === 'primary'
-      ? 'bg-red text-white hover:bg-red-dark border-transparent'
+      ? 'bg-ink text-cream hover:bg-ink-2 border-transparent'
       : o.tone === 'danger'
         ? 'bg-paper text-red border-red/40 hover:bg-red-soft'
-        : 'bg-paper text-ink border-line hover:bg-cream-2'
+        : 'bg-paper text-ink border-line-2 hover:bg-cream-2'
   return (
     <div className={cn('grid gap-2', !active && 'pointer-events-none opacity-45')} aria-disabled={!active} data-choices={finish ? 'finish' : 'item'}>
       {block.title && <p className="text-[0.95rem] font-semibold text-ink-2">{block.title}</p>}
@@ -239,7 +220,7 @@ function ChoicesView({ block, messageId, active }: { block: Extract<UIBlock, { t
           disabled={!active || thinking}
           data-choice={o.id}
           onClick={() => choose(messageId, o.id)}
-          className={cn('flex min-h-14 items-center justify-between gap-3 rounded-2xl border-2 px-5 text-left text-[1.02rem] font-bold shadow-card transition active:scale-[0.98]', tone(o))}
+          className={cn('flex min-h-14 items-center justify-between gap-3 rounded-2xl border px-5 text-left text-[1.02rem] font-bold transition active:scale-[0.98]', tone(o))}
         >
           {o.label}
           <ChevronRight className="size-5 shrink-0 opacity-70" />
@@ -283,20 +264,16 @@ function ReviewCard({ block }: { block: Extract<UIBlock, { type: 'review' }> }) 
   const openSheet = useUi((u) => u.openSheet)
   const order = useOrders((s) => s.orders.find((o) => o.id === block.submittedOrderId))
 
-  if (block.submittedOrderId) {
-    return (
-      <div className="inline-flex items-center gap-2 rounded-full bg-green-soft px-3.5 py-2 text-[0.92rem] font-semibold text-green">
-        <Check className="size-4" strokeWidth={3} /> {t('toast.sent')}
-        {order && <span className="font-mono">· {order.number}</span>}
-      </div>
-    )
-  }
-  if (!lines.length) {
-    return <div className="rounded-2xl border border-dashed border-line-2 px-4 py-3 text-muted">{t('review.empty')}</div>
-  }
   const total = linesTotal(lines)
   return (
-    <div className="zigzag-bottom overflow-hidden rounded-t-[24px] bg-paper pb-4 shadow-card ring-1 ring-line">
+    <AnimatePresence mode="wait" initial={false}>
+      {block.submittedOrderId ? (
+        <SentBadge key="sent" number={order?.number} />
+      ) : !lines.length ? (
+        <div key="empty" className="rounded-2xl border border-dashed border-line-2 px-4 py-3 text-muted">{t('review.empty')}</div>
+      ) : (
+    <FoldAway key="card">
+    <div className="zigzag-bottom overflow-hidden rounded-t-[24px] bg-paper pb-4 ring-1 ring-line">
       <div className="flex items-baseline justify-between gap-2 px-5 pb-3 pt-4">
         <h4 className="font-display text-[1.25rem] font-bold">{t('review.title')}</h4>
         <span className="text-[0.88rem] text-muted">
@@ -319,7 +296,7 @@ function ReviewCard({ block }: { block: Extract<UIBlock, { type: 'review' }> }) 
           data-submit
           onClick={() => void submit()}
           disabled={submitting}
-          className="flex min-h-[3.6rem] items-center justify-center gap-2 rounded-2xl bg-red text-[1.08rem] font-bold text-white shadow-card transition hover:bg-red-dark active:scale-[0.98] disabled:opacity-80"
+          className="flex min-h-[3.6rem] items-center justify-center gap-2 rounded-2xl bg-red text-[1.08rem] font-bold text-white transition hover:bg-red-dark active:scale-[0.98] disabled:opacity-80"
         >
           {submitting ? <LoaderCircle className="size-5 animate-spin" /> : <ChefHat className="size-5" />}
           {submitting ? t('review.sending') : editing ? t('review.sendUpdate') : t('review.send')}
@@ -330,6 +307,46 @@ function ReviewCard({ block }: { block: Extract<UIBlock, { type: 'review' }> }) 
         <p className="text-center text-[0.82rem] text-muted">{t('review.payNote')}</p>
       </div>
     </div>
+    </FoldAway>
+      )}
+    </AnimatePresence>
+  )
+}
+
+/** A card that folds its height away when it leaves, so the conversation closes the gap smoothly. */
+function FoldAway({ children }: { children: ReactNode }) {
+  return (
+    <motion.div
+      // Room for the card's shadow, which the fold must not clip while it's showing.
+      className="-m-3 overflow-hidden p-3"
+      exit={{ opacity: 0, height: 0, paddingTop: 0, paddingBottom: 0, transition: { duration: 0.34, ease: [0.4, 0, 0.2, 1] } }}
+    >
+      {children}
+    </motion.div>
+  )
+}
+
+/** "Sent to the kitchen": the tick draws itself once, the moment the order leaves the phone. */
+function SentBadge({ number, paid }: { number?: string; paid?: boolean }) {
+  const t = useT()
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 6, scale: 0.97 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ type: 'spring', damping: 24, stiffness: 320 }}
+      className="inline-flex items-center gap-2 rounded-full bg-green-soft py-1.5 pl-1.5 pr-3.5 text-[0.92rem] font-semibold text-green"
+      data-sent
+      {...(paid ? { 'data-paid': true } : {})}
+    >
+      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-green text-white">
+        <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <motion.path d="M5 12.5l4.5 4.5L19 7.5" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.45, delay: 0.12, ease: 'easeOut' }} />
+        </svg>
+      </span>
+      {paid && `${t('pay.paid')} · `}
+      {t('toast.sent')}
+      {number && <span className="font-mono">· {number}</span>}
+    </motion.div>
   )
 }
 
@@ -353,14 +370,7 @@ function CheckoutCard({ block, messageId }: { block: Extract<UIBlock, { type: 'r
   const latest = useChat((s) => s.messages.findLast((m) => m.blocks.some((b) => b.type === 'review'))?.id === messageId)
   const [method, setMethod] = useState<PayMethod>('duitnow')
 
-  if (block.submittedOrderId) {
-    return (
-      <div className="inline-flex items-center gap-2 rounded-full bg-green-soft px-3.5 py-2 text-[0.92rem] font-semibold text-green" data-paid>
-        <Check className="size-4" strokeWidth={3} /> {t('pay.paid')} · {t('toast.sent')}
-        {order && <span className="font-mono">· {order.number}</span>}
-      </div>
-    )
-  }
+  if (block.submittedOrderId) return <SentBadge number={order?.number} paid />
   if (!latest) return null
   if (block.stage === 'declined') {
     return (
@@ -378,7 +388,7 @@ function CheckoutCard({ block, messageId }: { block: Extract<UIBlock, { type: 'r
   const pay = block.stage === 'pay'
   const busy = paying || submitting
   return (
-    <div className="zigzag-bottom overflow-hidden rounded-t-[24px] bg-paper pb-4 shadow-card ring-1 ring-line" data-checkout={pay ? 'pay' : 'confirm'}>
+    <div className="zigzag-bottom overflow-hidden rounded-t-[24px] bg-paper pb-4 ring-1 ring-line" data-checkout={pay ? 'pay' : 'confirm'}>
       <div className="flex items-baseline justify-between gap-2 px-5 pb-3 pt-4">
         <h4 className="font-display text-[1.25rem] font-bold">{pay ? t('pay.title') : t('review.title')}</h4>
         <span className="text-[0.88rem] text-muted">
@@ -422,7 +432,7 @@ function CheckoutCard({ block, messageId }: { block: Extract<UIBlock, { type: 'r
               type="button"
               data-confirm="yes"
               onClick={() => confirmReview(messageId)}
-              className="min-h-[3.4rem] rounded-2xl bg-red text-[1.02rem] font-bold text-white shadow-card transition hover:bg-red-dark active:scale-[0.98]"
+              className="min-h-[3.4rem] rounded-2xl bg-red text-[1.02rem] font-bold text-white transition hover:bg-red-dark active:scale-[0.98]"
             >
               {t('confirm.yes')}
             </button>
@@ -455,7 +465,7 @@ function CheckoutCard({ block, messageId }: { block: Extract<UIBlock, { type: 'r
             data-pay
             disabled={busy}
             onClick={() => void payOrder(method)}
-            className="flex min-h-[3.6rem] items-center justify-center gap-2 rounded-2xl bg-red text-[1.08rem] font-bold text-white shadow-card transition hover:bg-red-dark active:scale-[0.98] disabled:opacity-80"
+            className="flex min-h-[3.6rem] items-center justify-center gap-2 rounded-2xl bg-red text-[1.08rem] font-bold text-white transition hover:bg-red-dark active:scale-[0.98] disabled:opacity-80"
           >
             {busy ? <LoaderCircle className="size-5 animate-spin" /> : null}
             {busy ? t('pay.processing') : t('pay.button', { amount: `RM${total.toFixed(2)}` })}
@@ -489,7 +499,7 @@ function DealCard({ block, messageId }: { block: Extract<UIBlock, { type: 'deal'
     )
   }
   return (
-    <div className="overflow-hidden rounded-[24px] bg-paper shadow-card ring-1 ring-line" data-deal="offer">
+    <div className="overflow-hidden rounded-[24px] bg-paper ring-1 ring-line" data-deal="offer">
       <div className="flex items-center gap-3 p-3 pr-4">
         <FoodImage productId={deal.image} className="size-[4.5rem] shrink-0 rounded-[18px]" imgClassName="p-1.5" />
         <div className="min-w-0 flex-1">
@@ -512,7 +522,7 @@ function DealCard({ block, messageId }: { block: Extract<UIBlock, { type: 'deal'
           type="button"
           data-deal-answer="yes"
           onClick={() => useChat.getState().acceptDeal(messageId)}
-          className="min-h-[3.2rem] rounded-2xl bg-green font-bold text-white shadow-card transition active:scale-[0.98]"
+          className="min-h-[3.2rem] rounded-2xl bg-green font-bold text-white transition active:scale-[0.98]"
         >
           {t('deal.yes')}
         </button>
@@ -543,62 +553,45 @@ export function TrackerCard({ orderId }: { orderId: string }) {
     : order.status === 'completed' ? t('tracker.servedHint')
     : t('tracker.cancelledHint')
   const showEta = order.status === 'new' || order.status === 'preparing'
+  const fill = order.status === 'preparing' ? 'bg-gold-deep' : order.status === 'new' ? 'bg-ink' : 'bg-green'
 
   return (
-    <div
-      id={`tracker-${order.id}`}
-      className={cn('relative overflow-hidden rounded-[26px] p-5 shadow-float', cancelled ? 'bg-cream-2 text-muted ring-1 ring-line' : 'bg-ink text-cream')}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className={cn('text-[0.75rem] font-semibold uppercase tracking-[0.18em]', cancelled ? 'text-faint' : 'text-cream/55')}>{t('tracker.order')}</p>
-          <p className={cn('font-mono text-[2.6rem] font-bold leading-none tracking-tight', cancelled ? 'text-faint line-through' : 'text-gold')}>{order.number}</p>
-        </div>
-        <div className="text-right">
-          <p className={cn('text-[0.75rem] font-semibold uppercase tracking-[0.18em]', cancelled ? 'text-faint' : 'text-cream/55')}>{t('table')}</p>
-          <p className="font-display text-[1.8rem] font-bold leading-none">{order.table}</p>
-        </div>
+    <div id={`tracker-${order.id}`} className={cn('rounded-[24px] border border-line bg-paper px-5 pb-3 pt-4', cancelled && 'bg-cream')}>
+      <div className="flex items-baseline justify-between gap-3 text-[0.88rem] text-muted">
+        <p>
+          {t('tracker.order')}{' '}
+          <span className={cn('font-mono text-[1.08rem] font-bold text-ink', cancelled && 'text-muted line-through')}>{order.number}</span>
+        </p>
+        <p>
+          {t('table')} <span className="font-semibold text-ink">{order.table}</span>
+        </p>
       </div>
 
-      <motion.div key={order.status} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="mt-4">
-        <p className="font-display text-[1.35rem] font-bold leading-tight">{t(`status.${order.status}`)}</p>
-        <p className={cn('text-[0.95rem]', cancelled ? 'text-faint' : 'text-cream/70')}>
+      <motion.div key={order.status} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="mt-2">
+        <p className={cn('font-display text-[1.55rem] font-bold leading-tight tracking-tight', cancelled ? 'text-red' : 'text-ink')}>{t(`status.${order.status}`)}</p>
+        <p className="mt-0.5 text-[0.95rem] text-ink-2">
           {hint}
           {showEta && ` · ${t('tracker.eta', { n: etaMinutes(order) })}`}
         </p>
       </motion.div>
 
       {!cancelled && (
-        <div className="mt-4">
-          <div className="relative flex items-center justify-between">
-            <div className="absolute inset-x-5 top-1/2 h-1 -translate-y-1/2 rounded-full bg-cream/15" />
-            <motion.div
-              className="absolute left-5 top-1/2 h-1 -translate-y-1/2 rounded-full bg-gold"
-              initial={false}
-              animate={{ width: `calc((100% - 2.5rem) * ${Math.max(0, idx) / (STEPS.length - 1)})` }}
-              transition={{ type: 'spring', damping: 24, stiffness: 120 }}
-            />
-            {STEPS.map((s, i) => {
-              const done = i < idx
-              const current = i === idx
-              return (
-                <div key={s.status} className="relative z-[1] grid place-items-center">
-                  {current && order.status !== 'completed' && <span className="absolute size-10 animate-pulse-ring rounded-full bg-gold/50" />}
-                  <span
-                    className={cn(
-                      'relative grid size-10 place-items-center rounded-full transition-colors duration-500',
-                      done ? 'bg-gold text-ink' : current ? 'bg-gold text-ink' : 'bg-ink-2 text-cream/50',
-                    )}
-                  >
-                    {done ? <Check className="size-5" strokeWidth={3} /> : <s.icon className="size-5" />}
-                  </span>
-                </div>
-              )
-            })}
-          </div>
-          <div className="mt-1.5 grid grid-cols-4 gap-1 text-center text-[0.72rem] font-semibold leading-tight text-cream/60">
+        <div className="mt-4" aria-hidden>
+          <div className="grid grid-cols-4 gap-1.5">
             {STEPS.map((s, i) => (
-              <span key={s.status} className={cn('min-w-0 [overflow-wrap:anywhere]', i === idx && 'text-gold', i === 0 && 'text-left', i === 3 && 'text-right')}>
+              <span key={s.status} className="relative h-1.5 overflow-hidden rounded-full bg-line">
+                <motion.span
+                  className={cn('absolute inset-0 origin-left rounded-full', fill)}
+                  initial={false}
+                  animate={{ scaleX: i <= idx ? 1 : 0 }}
+                  transition={{ type: 'spring', damping: 26, stiffness: 140, delay: i === idx ? 0.15 : 0 }}
+                />
+              </span>
+            ))}
+          </div>
+          <div className="mt-1.5 grid grid-cols-4 gap-1.5 text-[0.75rem] leading-tight text-muted">
+            {STEPS.map((s, i) => (
+              <span key={s.status} className={cn('min-w-0 [overflow-wrap:anywhere]', i === idx && 'font-semibold text-ink')}>
                 {t(`status.${s.status}`)}
               </span>
             ))}
@@ -607,7 +600,7 @@ export function TrackerCard({ orderId }: { orderId: string }) {
       )}
 
       {order.amendments.length > 0 && !cancelled && (
-        <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-cream/10 px-2.5 py-1 text-[0.78rem] font-semibold text-gold">
+        <p className="mt-3 inline-flex items-center gap-1.5 text-[0.85rem] font-semibold text-amber">
           <RefreshCw className="size-3.5" /> {t('tracker.modified')} {clock(order.amendments[order.amendments.length - 1].at)}
         </p>
       )}
@@ -616,7 +609,7 @@ export function TrackerCard({ orderId }: { orderId: string }) {
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className={cn('mt-4 flex min-h-11 w-full items-center justify-between rounded-xl px-3 text-[0.92rem] font-semibold', cancelled ? 'bg-paper/60' : 'bg-cream/10')}
+        className="mt-3 flex min-h-11 w-full items-center justify-between border-t border-line pt-1 text-[0.92rem] font-semibold text-ink-2"
       >
         <span>
           {linesCount(order.lines) === 1 ? t('tray.item') : t('tray.items', { n: linesCount(order.lines) })} · RM{order.total.toFixed(2)}
@@ -626,26 +619,20 @@ export function TrackerCard({ orderId }: { orderId: string }) {
       <AnimatePresence initial={false}>
         {open && (
           <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
-            <div className={cn('mt-2 rounded-xl p-3 text-[0.92rem]', cancelled ? 'bg-paper/60' : 'bg-cream text-ink')}>
+            <div className="pb-2 pt-1 text-[0.92rem]">
               <ReceiptLines lines={order.lines} />
               {order.note && <p className="mt-2 border-t border-dashed border-line-2 pt-2 text-muted">“{order.note}”</p>}
             </div>
           </motion.div>
         )}
       </AnimatePresence>
-
-      {cancelled && (
-        <span className="pointer-events-none absolute right-4 top-1/2 -rotate-12 rounded-lg border-4 border-red/70 px-3 py-1 font-display text-[1.4rem] font-extrabold uppercase tracking-wider text-red/70">
-          {t('status.cancelled')}
-        </span>
-      )}
     </div>
   )
 }
 
 // ───────── Small status pill (kitchen pushes) ─────────
 const PILL: Record<string, { icon: typeof Receipt; cls: string }> = {
-  preparing: { icon: ChefHat, cls: 'bg-blue-soft text-blue' },
+  preparing: { icon: ChefHat, cls: 'bg-amber-soft text-amber' },
   ready: { icon: Bell, cls: 'bg-green-soft text-green' },
   completed: { icon: UtensilsCrossed, cls: 'bg-cream-2 text-ink-2' },
   cancelled: { icon: RotateCcw, cls: 'bg-red-soft text-red' },

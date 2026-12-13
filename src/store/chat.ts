@@ -9,7 +9,6 @@ import { RESTAURANT } from '@/data/menu'
 import { buzz, uid, sleep } from '@/lib/id'
 import { linesCount } from '@/lib/pricing'
 import { DEAL_MAP, activeDeals, fitFor, fittingDeals, orderTotal } from '@/lib/deals'
-import { speak } from '@/lib/speech'
 import { orderService } from '@/services/localOrderService'
 import { OrderError, type Order, type OrderStatus, type PayMethod, type Payment, type StaffCall } from '@/services/orderTypes'
 import { HANDS_FREE } from '@/lib/mode'
@@ -33,7 +32,8 @@ interface ChatState {
   setDraft: (d: string) => void
   send: (text: string, source?: ChatMessage['source']) => Promise<void>
   choose: (messageId: string, optionId: string) => Promise<void>
-  submitOrder: (payment?: Payment) => Promise<void>
+  /** Resolves true once the kitchen has the new order or the update. */
+  submitOrder: (payment?: Payment) => Promise<boolean>
   /** Mock payment in progress (hands-free checkout). */
   paying: boolean
   /** Yes on the confirm card: open the payment step. No AI call. */
@@ -82,7 +82,6 @@ function buildContext(): AgentContext {
 function push(msg: Omit<ChatMessage, 'id' | 'at'>): ChatMessage {
   const m: ChatMessage = { id: uid('m_'), at: Date.now(), ...msg }
   useChat.setState((s) => ({ messages: [...s.messages, m] }))
-  if (m.role === 'assistant' && m.text && useSettings.getState().speakReplies) speak(m.text, m.lang ?? lang())
   return m
 }
 
@@ -148,13 +147,24 @@ async function execute(calls: ToolCall[], l: Lang): Promise<{ blocks: UIBlock[];
       case 'cancel_submitted_order': {
         const o = useOrders.getState().orders.find((x) => x.id === c.args.orderId)
         if (!o) break
+        // This reply tells the guest it's cancelled, so the status sync mustn't announce it a second time.
+        // The order store updates before `cancel` resolves, so mark it as known first and undo that if it fails.
+        const known = useChat.getState().lastStatuses[o.id]
+        const setKnown = (status?: OrderStatus) =>
+          useChat.setState((s) => {
+            const next = { ...s.lastStatuses }
+            if (status) next[o.id] = status
+            else delete next[o.id]
+            return { lastStatuses: next }
+          })
+        setKnown('cancelled')
         try {
           await orderService.cancel(o.id)
           if (useCart.getState().editingOrderId === o.id) useCart.getState().finishEdit()
-          useChat.setState((s) => ({ lastStatuses: { ...s.lastStatuses, [o.id]: 'cancelled' } }))
           notes.push(say(l, 'cancelled', o.number))
           blocks.push({ type: 'tracker', orderId: o.id })
         } catch (e) {
+          setKnown(known)
           if (e instanceof OrderError && e.code === 'too_late') {
             notes.push(say(l, 'cannotCancel', o.number))
             blocks.push({ type: 'tracker', orderId: o.id })
@@ -207,8 +217,6 @@ function changesBlock(changes: OrderChange[]): UIBlock[] {
   return [{ type: 'changes', changes, total: orderTotal(lines, deals), count: linesCount(lines), editingOrderId }]
 }
 
-let lastDetected: Lang | null = null
-
 /** The guest has seen an unsent order review in the last few assistant messages. */
 function reviewRecentlyShown(): boolean {
   return useChat
@@ -225,20 +233,9 @@ async function respondTo(text: string): Promise<void> {
   try {
     const reply = await agent.respond({ text }, ctx)
 
-    // Follow the customer's language on screen too — but don't flip the whole
-    // interface on every message of a Manglish conversation: the reply always
-    // matches the message, while the screen switches on the first message, on a
-    // change of script (中文 / தமிழ்), or after two messages in the new language.
-    const current = useSettings.getState().lang
-    const previous = lastDetected
-    lastDetected = reply.lang
-    if (reply.lang !== current) {
-      const firstMessage = ctx.history.filter((m) => m.role === 'user').length <= 1
-      const scriptChange = [reply.lang, current].some((l) => l === 'zh' || l === 'ta')
-      if (firstMessage || scriptChange || previous === reply.lang) {
-        useSettings.getState().setLang(reply.lang)
-        toast({ tone: 'info', text: translate(reply.lang, 'toast.lang') })
-      }
+    // Language follows the conversation automatically; there is no manual selection.
+    if (reply.lang !== useSettings.getState().lang) {
+      useSettings.getState().setLang(reply.lang)
     }
 
     const select = reply.toolCalls.find((t) => t.name === 'select_option')
@@ -407,7 +404,7 @@ export const useChat = create<ChatState>()(
 
       submitOrder: async (payment) => {
         const cart = useCart.getState()
-        if (!cart.lines.length || get().submitting) return
+        if (!cart.lines.length || get().submitting) return false
         const l = lang()
         const { table, sessionId } = get()
         set({ submitting: true })
@@ -417,35 +414,36 @@ export const useChat = create<ChatState>()(
             if (!editHasChanges(cart.snapshot())) {
               cart.finishEdit()
               push({ role: 'assistant', text: say(l, 'keptOrder'), lang: l, blocks: [{ type: 'tracker', orderId }] })
-              return
+              return false
             }
             try {
               const o = await orderService.amend(orderId, cart.lines, cart.note)
               useCart.getState().finishEdit()
               markReviewsSubmitted(o.id)
-              toast({ tone: 'success', text: translate(l, 'toast.updated') })
               push({ role: 'assistant', text: say(l, 'amendSent', o.number), lang: l, blocks: [{ type: 'tracker', orderId: o.id }] })
+              return true
             } catch (e) {
               if (e instanceof OrderError && e.code === 'too_late') {
                 const o = useOrders.getState().orders.find((x) => x.id === orderId)
                 useCart.getState().finishEdit()
-                toast({ tone: 'warning', text: say(l, 'amendRejected', o?.number ?? '') })
                 push({ role: 'assistant', text: say(l, 'amendRejected', o?.number ?? ''), lang: l, blocks: [{ type: 'tracker', orderId }] })
-              } else throw e
+                return false
+              }
+              throw e
             }
-            return
           }
           const deals = activeDeals(cart.lines, cart.deals).fits.map((f) => ({ dealId: f.deal.id, name: DEAL_MAP[f.deal.id].name, saving: f.saving, lineIds: f.lineIds }))
           const order = await orderService.submit({ table, sessionId, lines: cart.lines, note: cart.note, lang: l, payment, deals })
           set((s) => ({ lastStatuses: { ...s.lastStatuses, [order.id]: 'new' } }))
           useCart.getState().finishEdit()
           markReviewsSubmitted(order.id)
-          toast({ tone: 'success', text: translate(l, 'toast.sent'), sub: order.number })
           push({ role: 'assistant', text: say(l, 'sent', order.number, etaMinutes(order)), lang: l, blocks: [{ type: 'tracker', orderId: order.id }] })
+          return true
         } catch (e) {
           console.error(e)
           toast({ tone: 'error', text: translate(l, 'error.submit') })
           push({ role: 'assistant', text: say(l, 'submitFailed'), lang: l, blocks: [{ type: 'error', retrySubmit: true }] })
+          return false
         } finally {
           set({ submitting: false })
         }
@@ -456,7 +454,10 @@ export const useChat = create<ChatState>()(
         const err = msg?.blocks.find((b): b is Extract<UIBlock, { type: 'error' }> => b.type === 'error')
         if (!msg || !err) return
         set((s) => ({ messages: s.messages.filter((m) => m.id !== messageId) }))
-        if (err.retrySubmit) return get().submitOrder()
+        if (err.retrySubmit) {
+          await get().submitOrder()
+          return
+        }
         if (err.retryText) return respondTo(err.retryText)
       },
 
