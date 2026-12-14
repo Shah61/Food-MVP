@@ -2,6 +2,7 @@ import { PRODUCT_MAP } from '@/data/menu'
 import { uid } from '@/lib/id'
 import { lineTitle } from '@/lib/pricing'
 import { detectLanguage } from '../mock/language'
+import { menuChips } from '../copy'
 import type { AgentContext, AgentInput, AgentReply, ChatMessage, ChoiceOption, OrderingAgent, TokenUsage, ToolCall } from '../types'
 
 /** Error from /api/agent, with the server's code (e.g. "out_of_credits", "session_limit"). */
@@ -91,6 +92,8 @@ function normalise(name: string, rawArgs: unknown): ToolCall | null {
     case 'offer_deal':
     case 'accept_deal':
       return typeof args.dealId === 'string' && args.dealId ? { name, args: { dealId: args.dealId.slice(0, 60) } } : null
+    case 'redirect_to_menu':
+      return null // becomes the offTopic flag and menu chips, see respond()
     default:
       console.warn('Unknown tool from model:', name)
       return null
@@ -134,6 +137,9 @@ export class OpenRouterAgent implements OrderingAgent {
     const toolCalls = (data.toolCalls ?? []).map((t) => normalise(t.name, t.args)).filter((c): c is ToolCall => c !== null)
     // The chat shows plain text: drop markdown emphasis the model sometimes adds.
     const text = (data.text ?? '').replace(/\*\*([^*]+)\*\*/g, '$1').replace(/(^|\s)\*([^*\s][^*]*)\*/g, '$1$2')
-    return { lang: detectLanguage(input.text, ctx.lang).lang, text, toolCalls, usage: data.usage }
+    const lang = detectLanguage(input.text, ctx.lang).lang
+    // Not about food: the server already kept the words short; the chips are the way back to the menu.
+    const offTopic = (data.toolCalls ?? []).some((t) => t.name === 'redirect_to_menu')
+    return { lang, text, toolCalls, usage: data.usage, offTopic, suggestions: offTopic ? menuChips(lang) : undefined }
   }
 }

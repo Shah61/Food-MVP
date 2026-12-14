@@ -4,3 +4,15 @@
  * Yes/No card followed by payment. The offline mock keeps the tap-to-order UI.
  */
 export const HANDS_FREE = import.meta.env.VITE_AI_PROVIDER === 'openrouter'
+
+/** `?debug=1` shows prototype internals such as the token and cost meter; `?debug=0` hides them. Remembered for this tab. */
+export const DEBUG = (() => {
+  if (typeof window === 'undefined') return false
+  try {
+    const q = new URLSearchParams(window.location.search).get('debug')
+    if (q !== null) sessionStorage.setItem('debug', q)
+    return sessionStorage.getItem('debug') === '1'
+  } catch {
+    return false
+  }
+})()

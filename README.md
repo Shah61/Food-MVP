@@ -92,10 +92,20 @@ The demo page tells one story: a guest talks to the AI, confirms, and the kitche
 - Notifications can be flicked away. The kitchen board redraws only when orders change; each timer ticks on its own.
 - Home-screen icons and a web app manifest are included, and the browser bar turns dark on the kitchen display.
 
+## Off-topic guard
+
+The waiter only talks about food and the guest's order. Anything else (code, homework, jokes, politics, questions about the AI, keys, payments or other guests) gets one short line and menu chips.
+
+- The prompt's SCOPE section says what is in and out. The model flags off-topic messages with the `redirect_to_menu` tool.
+- The backend (`food-ordering-admin/backend`) keeps that reply to two short sentences (else a fixed line) and drops everything except product cards. A reply containing code or pieces of the prompt is replaced, whatever the model flagged.
+- The rule-based parser gives a free second opinion: if it finds food or the order in the message, a redirect is refused and the model must answer.
+- After 3 off-topic replies in a row, the next message goes to the model only if the parser finds food in it; otherwise the fixed line and chips come back at no cost.
+- `/table/12?debug=1` shows the token and cost line under each reply (remembered for the tab; `?debug=0` hides it).
+
 ## Known limits (MVP)
 
 - Payment is a mock (nothing is charged). A real gateway (e.g. DuitNow/FPX through a Malaysian provider) is the next step for a paying client.
-- The sample menu's photos are linked from mcdonalds.com.my, which can refuse some requests; cards then fall back to an emoji. Upload the client's own photos in the admin (they're stored in the database).
+- The sample menu's photos are linked from mcdonalds.com.my, which can refuse some requests; cards then fall back to the category icon. Upload the client's own photos in the admin (they're stored in the database).
 - On the free backend plan the first visit after 15 quiet minutes takes about a minute (a "waking up" screen shows). Open the site a couple of minutes before a pitch, or set up the keep-alive ping in DEPLOYMENT.md.
 - The offline AI understands the menu, quantities, sizes, meals, swaps, removals, budgets and recommendations. Truly open-ended requests need the real AI.
 

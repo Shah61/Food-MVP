@@ -2,7 +2,9 @@ import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { agent } from '@/ai/agent'
 import { AgentHttpError } from '@/ai/openrouter/openRouterAgent'
-import { say, stockList } from '@/ai/copy'
+import { menuChips, say, stockList } from '@/ai/copy'
+import { soundsLikeFood } from '@/ai/mock/mockAgent'
+import { detectLanguage } from '@/ai/mock/language'
 import type { AgentContext, ChatMessage, ChoiceOption, OrderChange, ToolCall, UIBlock } from '@/ai/types'
 import type { Lang } from '@/data/types'
 import { RESTAURANT } from '@/data/menu'
@@ -138,7 +140,8 @@ async function execute(calls: ToolCall[], l: Lang): Promise<{ blocks: UIBlock[];
         break
       }
       case 'show_order_review':
-        blocks.push({ type: 'review' })
+        // An empty summary is just a dashed "Nothing here yet" box: never show one.
+        if (useCart.getState().lines.length) blocks.push({ type: 'review' })
         break
       case 'show_order_status': {
         const id = c.args.orderId ?? myOrders()[0]?.id
@@ -232,11 +235,31 @@ function reviewRecentlyShown(): boolean {
     .some((m) => m.blocks.some((b) => b.type === 'review' && !b.submittedOrderId && b.stage !== 'declined'))
 }
 
+/** How many of the latest assistant replies in a row only pointed back to the menu. */
+function offTopicStreak(): number {
+  let n = 0
+  for (const m of [...useChat.getState().messages].reverse()) {
+    if (m.role !== 'assistant') continue
+    if (!m.offTopic) break
+    n++
+  }
+  return n
+}
+
+/** After this many off-topic replies in a row, the paid model is skipped unless the message sounds like food. */
+const OFF_TOPIC_LIMIT = 3
+
 async function respondTo(text: string): Promise<void> {
   useChat.setState({ thinking: true })
   const ctx = buildContext()
   const canSubmit = reviewRecentlyShown()
   try {
+    if (agent.name !== 'mock' && offTopicStreak() >= OFF_TOPIC_LIMIT && !soundsLikeFood(text, ctx)) {
+      const l = detectLanguage(text, ctx.lang).lang
+      await sleep(350)
+      push({ role: 'assistant', text: say(l, 'offTopic'), lang: l, blocks: [], suggestions: menuChips(l), offTopic: true })
+      return
+    }
     const reply = await agent.respond({ text }, ctx)
 
     // Language follows the conversation automatically; there is no manual selection.
@@ -269,7 +292,7 @@ async function respondTo(text: string): Promise<void> {
       blocks.push({ type: 'choices', ...finishQuestion(reply.lang) })
     }
     const textOut = [reply.text, ...notes.filter((n) => !reply.text.includes(n))].filter(Boolean).join(' ')
-    push({ role: 'assistant', text: textOut, lang: reply.lang, blocks: [...changesBlock(changes), ...blocks], suggestions: reply.suggestions, usage: reply.usage })
+    push({ role: 'assistant', text: textOut, lang: reply.lang, blocks: [...changesBlock(changes), ...blocks], suggestions: reply.suggestions, usage: reply.usage, offTopic: reply.offTopic })
 
     // The AI sends the order itself once the guest confirms the review it showed.
     if (wantsSubmit && canSubmit && !HANDS_FREE) {

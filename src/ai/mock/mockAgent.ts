@@ -1,9 +1,9 @@
-import { CATEGORIES, PRODUCTS, getProduct, productsIn } from '@/data/menu'
-import type { CategoryId, Lang, LineItem, Product } from '@/data/types'
-import { uid, sleep } from '@/lib/id'
-import { lineTitle, linesCount, linesTotal, money, moneyShort } from '@/lib/pricing'
-import type { Order } from '@/services/orderTypes'
-import { MODIFIERS, PRODUCT_MAP } from '@/data/menu'
+import { CATEGORIES, PRODUCTS, getProduct, productsIn } from '../../data/menu'
+import type { CategoryId, Lang, LineItem, Product } from '../../data/types'
+import { uid, sleep } from '../../lib/id'
+import { lineTitle, linesCount, linesTotal, money, moneyShort } from '../../lib/pricing'
+import type { Order } from '../../services/orderTypes'
+import { MODIFIERS, PRODUCT_MAP } from '../../data/menu'
 import type {
   AddItemArgs,
   AgentContext,
@@ -16,7 +16,7 @@ import type {
   Suggestion,
   ToolCall,
 } from '../types'
-import { chips, joinList, label, note, ordinalWord, say } from '../copy'
+import { chips, joinList, label, menuChips, note, ordinalWord, say } from '../copy'
 import { detectLanguage } from './language'
 import { parse, type ItemMention, type Kind, type Parsed } from './parser'
 
@@ -139,6 +139,14 @@ export class MockAgent implements OrderingAgent {
   }
 }
 
+/**
+ * Free, offline check: does the rule-based waiter find anything about food or the order in this message?
+ * Used to skip the paid model for a guest who keeps sending off-topic messages.
+ */
+export function soundsLikeFood(text: string, ctx: AgentContext): boolean {
+  return !route(parse(text), ctx, detectLanguage(text, ctx.lang).lang).offTopic
+}
+
 // ───────────────────────── routing ─────────────────────────
 
 function route(p: Parsed, ctx: AgentContext, lang: Lang): AgentReply {
@@ -185,7 +193,8 @@ function route(p: Parsed, ctx: AgentContext, lang: Lang): AgentReply {
   if (p.f.help) return reply(lang, say(lang, 'help'), [], chips(lang, ['under20', 'popular', 'kids']))
   if (p.shortAnswer === 'no') return reply(lang, say(lang, 'noProblem'))
   if (p.shortAnswer === 'yes') return reply(lang, say(lang, 'noProblem'), [], chips(lang, ['popular', 'review']))
-  return reply(lang, say(lang, 'fallback'), [], chips(lang, ['under20', 'popular', 'kids', 'drinks', 'deals']))
+  // Nothing about food understood: point back to the menu.
+  return { ...reply(lang, say(lang, 'fallback'), [], menuChips(lang)), offTopic: true }
 }
 
 // ───────────────────────── handlers ─────────────────────────
