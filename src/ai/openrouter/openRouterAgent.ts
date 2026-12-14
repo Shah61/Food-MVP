@@ -26,6 +26,7 @@ function describeBlocks(m: ChatMessage): string {
   const notes: string[] = []
   for (const b of m.blocks) {
     if (b.type === 'products') notes.push(`showed cards: ${b.productIds.join(', ')}`)
+    if (b.type === 'menu') notes.push(`showed the full menu${b.category ? ` (opened at ${b.category})` : ''}`)
     if (b.type === 'choices') notes.push(`offered buttons: ${b.options.map((o) => o.label).join(' / ')}${b.selected ? ' (answered)' : ''}`)
     if (b.type === 'review') notes.push(b.submittedOrderId ? 'order review (sent)' : 'showed order review')
     if (b.type === 'changes') notes.push(`order now: ${b.changes.map((c) => `${c.kind} ${c.qty}× ${lineTitle(c.line)}`).join('; ')}`)
@@ -51,8 +52,11 @@ function normalise(name: string, rawArgs: unknown): ToolCall | null {
       const ids = (Array.isArray(args.productIds) ? args.productIds : []).filter((id): id is string => typeof id === 'string' && !!PRODUCT_MAP[id])
       if (!ids.length) return null
       const layout = ['carousel', 'grid', 'hero'].includes(args.layout as string) ? (args.layout as 'carousel' | 'grid' | 'hero') : undefined
-      return { name, args: { productIds: [...new Set(ids)].slice(0, 8), layout, title: typeof args.title === 'string' ? args.title : undefined } }
+      // Suggestions stay short; a request for the whole menu uses show_menu instead.
+      return { name, args: { productIds: [...new Set(ids)].slice(0, 12), layout, title: typeof args.title === 'string' ? args.title : undefined } }
     }
+    case 'show_menu':
+      return { name, args: { category: typeof args.category === 'string' && args.category ? args.category : undefined } }
     case 'show_choices': {
       const options: ChoiceOption[] = (Array.isArray(args.options) ? args.options : [])
         .map(obj)

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Sheet } from '@/components/ui/Sheet'
 import { CATEGORIES, productsIn } from '@/data/menu'
 import type { CategoryId } from '@/data/types'
+import { CategoryIcon } from '@/components/ui/CategoryIcon'
 import { cn } from '@/lib/cn'
 import { useSettings, useT } from '@/store/settings'
 import { useUi } from '@/store/ui'
@@ -30,7 +31,7 @@ export function MenuSheet() {
                 cat === c.id ? 'bg-ink text-cream' : 'bg-paper text-ink ring-1 ring-line',
               )}
             >
-              <span aria-hidden>{c.emoji}</span>
+              <CategoryIcon icon={c.icon} className="size-[18px]" />
               {c.label[lang]}
             </button>
           ))}

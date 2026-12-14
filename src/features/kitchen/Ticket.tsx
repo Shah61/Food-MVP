@@ -1,12 +1,12 @@
 import { memo, useEffect, useRef, type Ref } from 'react'
 import { motion } from 'motion/react'
-import { Check, Undo2 } from 'lucide-react'
+import { Check, Minus, Plus, RefreshCw, Undo2 } from 'lucide-react'
 import { LANG_META } from '@/i18n/strings'
 import { cn } from '@/lib/cn'
 import { kitchenLine } from '@/lib/pricing'
 import { clock, elapsed } from '@/lib/time'
 import { useClock } from '@/lib/clock'
-import { orderService } from '@/services/localOrderService'
+import { orderService } from '@/services/remoteOrderService'
 import type { Order, OrderStatus, PayMethod } from '@/services/orderTypes'
 
 const MIN = 60_000
@@ -164,10 +164,10 @@ export const Ticket = memo(function Ticket({
             {pending.flatMap((a) => a.lines).map((l, i) => (
               <li key={i} className="flex gap-2">
                 <span
-                  className={cn('w-3 shrink-0 text-center font-bold', l.kind === 'added' ? 'text-green' : l.kind === 'removed' ? 'text-red' : 'text-amber')}
+                  className={cn('mt-[0.2em] grid w-3.5 shrink-0 place-items-start', l.kind === 'added' ? 'text-green' : l.kind === 'removed' ? 'text-red' : 'text-amber')}
                   aria-hidden
                 >
-                  {l.kind === 'added' ? '+' : l.kind === 'removed' ? '−' : '↻'}
+                  {l.kind === 'added' ? <Plus className="size-3.5" strokeWidth={3} /> : l.kind === 'removed' ? <Minus className="size-3.5" strokeWidth={3} /> : <RefreshCw className="size-3" strokeWidth={3} />}
                 </span>
                 <span className={cn(l.kind === 'removed' && 'text-muted line-through')}>{l.text}</span>
               </li>

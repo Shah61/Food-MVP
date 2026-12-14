@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Minus, Plus, Trash } from 'lucide-react'
 import { CATEGORIES, getProduct } from '@/data/menu'
+import { CategoryIcon } from './CategoryIcon'
 import { cn } from '@/lib/cn'
 import { loadedImages } from '@/lib/images'
 
@@ -57,7 +58,7 @@ export function FoodImage({
   const state = status.src === p.image ? status.state : loadedImages.has(p.image) ? 'ok' : 'loading'
   // Already-seen photos appear at once; only a first load gets the soft fade-in.
   const [instant] = useState(() => loadedImages.has(p.image))
-  const emoji = CATEGORIES.find((c) => c.id === p.category)?.emoji ?? '🍽️'
+  const icon = CATEGORIES.find((c) => c.id === p.category)?.icon
   // `cn` doesn't merge conflicting utilities, so only add defaults the caller didn't set.
   const positioned = /(^|\s)(absolute|fixed|sticky)(\s|$)/.test(className ?? '')
   const hasBg = /(^|\s)bg-/.test(className ?? '')
@@ -89,8 +90,8 @@ export function FoodImage({
       )}
       {state === 'loading' && <div className="absolute inset-[22%] z-[1] animate-pulse rounded-full bg-cream-2" aria-hidden />}
       {state === 'error' && (
-        <div className="absolute inset-0 z-[1] grid place-items-center text-[2.4rem]" role="img" aria-label={p.name}>
-          {emoji}
+        <div className="absolute inset-0 z-[1] grid place-items-center text-ink/25" role="img" aria-label={p.name}>
+          <CategoryIcon icon={icon} className="size-[34%] max-h-14 max-w-14" strokeWidth={1.5} />
         </div>
       )}
     </div>

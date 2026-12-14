@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { failNextAgentReply } from '@/ai/mock/mockAgent'
-import { orderService } from '@/services/localOrderService'
+import { orderService } from '@/services/remoteOrderService'
 import { useChat } from '@/store/chat'
 import { useCart } from '@/store/cart'
 import { useSettings } from '@/store/settings'
@@ -18,7 +18,11 @@ export type DemoCommand =
   /** Presenter screens are large: scale the phone's whole interface (it is sized in rem). */
   | { source: 'mcd-demo'; type: 'zoom'; value: number }
 
-export type DemoEvent = { source: 'mcd-customer'; type: 'progress'; progress: Progress } | { source: 'mcd-customer'; type: 'ready' }
+export type DemoEvent =
+  | { source: 'mcd-customer'; type: 'progress'; progress: Progress }
+  | { source: 'mcd-customer'; type: 'ready'; sessionId: string }
+  /** The phone started a new guest visit (Start over): the demo kitchen follows its orders. */
+  | { source: 'mcd-customer'; type: 'session'; sessionId: string }
 
 export function restartTable() {
   stopScenario()
@@ -65,7 +69,13 @@ export function useDemoBridge(enabled: boolean) {
       handleDemoCommand(cmd, (progress) => post({ source: 'mcd-customer', type: 'progress', progress }))
     }
     window.addEventListener('message', onMessage)
-    post({ source: 'mcd-customer', type: 'ready' })
-    return () => window.removeEventListener('message', onMessage)
+    post({ source: 'mcd-customer', type: 'ready', sessionId: useChat.getState().sessionId })
+    const off = useChat.subscribe((s, prev) => {
+      if (s.sessionId !== prev.sessionId) post({ source: 'mcd-customer', type: 'session', sessionId: s.sessionId })
+    })
+    return () => {
+      window.removeEventListener('message', onMessage)
+      off()
+    }
   }, [enabled])
 }

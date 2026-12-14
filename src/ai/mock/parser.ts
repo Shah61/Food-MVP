@@ -76,7 +76,7 @@ for (const p of PRODUCTS) {
 }
 const ALL_ALIASES = [...ALIAS_INDEX.keys()]
 
-const DRINK_IDS = new Set(PRODUCTS.filter((p) => p.category === 'drinks' || p.category === 'mccafe').map((p) => p.id))
+const drinkIds = () => new Set(PRODUCTS.filter((p) => p.category === 'drinks' || p.category === 'mccafe').map((p) => p.id))
 const SIDE_IDS = new Set(['fries', 'corn-cup', 'hash-brown'])
 const MEASURE = /^[\s]*(个|份|杯|块|件|盒|只|粒|套|碗|瓶)/
 
@@ -88,7 +88,7 @@ interface NumSpan extends Span {
 function findBudget(s: string): { value: number; span: Span } | undefined {
   const patterns: RegExp[] = [
     /(under|below|less than|within|max|maximum|budget|not more than|bawah|kurang dari|kurang daripada|tak lebih|dalam|bajet)\s*(of\s*)?(rm|myr|\$)?\s*(\d+(?:\.\d+)?)/,
-    /(rm|myr)\s*(\d+(?:\.\d+)?)\s*(and below|or less|or below|ke bawah|kebawah|below|max|je|sahaja|budget|以下|以内|之内|க்குள்|குள்|க்கு கீழ்)/,
+    /(rm|myr)\s*(\d+(?:\.\d+)?)\s*(and below|or less|or below|ke bawah|kebawah|below|max|je|sahaja|budget|以下|以内|之内)/,
     /(\d+(?:\.\d+)?)\s*(ringgit|块|令吉|马币|元)?\s*(以下|以内|之内|左右)/,
     /(rm|myr)\s*(\d+(?:\.\d+)?)/,
   ]
@@ -98,7 +98,7 @@ function findBudget(s: string): { value: number; span: Span } | undefined {
     const num = Number(m.slice(1).find((g) => g && /^\d/.test(g)))
     if (!num || num < 3) continue
     // A bare "RM20" only counts as a budget alongside a budget-ish cue.
-    if (i === 3 && !/(under|below|less|budget|within|what can|can i get|murah|bawah|kurang|cheap|only|je\b|apa|ada|有什么|什么|என்ன|வரை)/.test(s)) continue
+    if (i === 3 && !/(under|below|less|budget|within|what can|can i get|murah|bawah|kurang|cheap|only|je\b|apa|ada|有什么|什么)/.test(s)) continue
     return { value: num, span: { start: m.index, end: m.index + m[0].length, word: m[0] } }
   }
 }
@@ -174,20 +174,20 @@ export function parse(text: string): Parsed {
 
   // 8 ── classify product mentions: items vs drink/side swaps
   const meanings = productSpans.map((sp) => ({ sp, id: ALIAS_INDEX.get(sp.word)! }))
-  const hasMealContext = meanings.some((m) => PRODUCT_MAP[m.id].meal && !DRINK_IDS.has(m.id)) || mealW.length > 0
+  const hasMealContext = meanings.some((m) => PRODUCT_MAP[m.id].meal && !drinkIds().has(m.id)) || mealW.length > 0
   let drinkSwap: string | undefined
   let sideSwap: string | undefined
   const swapSpans = new Set<Span>()
   for (const m of meanings) {
     const before = norm.slice(Math.max(0, m.sp.start - (isCjk(m.sp.word) ? 6 : 22)), m.sp.start)
     const after = norm.slice(m.sp.end, m.sp.end + 18)
-    const swapCue = has(before, [...W.swap, ' to ', ' ke ']) || has(after, ['instead', 'pula', 'பதிலாக'])
-    if (DRINK_IDS.has(m.id) && (swapCue || has(before, W.drinkIntro))) {
+    const swapCue = has(before, [...W.swap, ' to ', ' ke ']) || has(after, ['instead', 'pula'])
+    if (drinkIds().has(m.id) && (swapCue || has(before, W.drinkIntro))) {
       drinkSwap = m.id
       swapSpans.add(m.sp)
       // "change coke to milo": the earlier drink in the clause is the source, not an order.
       for (const o of meanings) {
-        if (o !== m && DRINK_IDS.has(o.id) && o.sp.start < m.sp.start && clause(o.sp.start) === clause(m.sp.start)) swapSpans.add(o.sp)
+        if (o !== m && drinkIds().has(o.id) && o.sp.start < m.sp.start && clause(o.sp.start) === clause(m.sp.start)) swapSpans.add(o.sp)
       }
     } else if (SIDE_IDS.has(m.id) && (swapCue || has(before, W.sideIntro))) {
       sideSwap = m.id
@@ -208,8 +208,7 @@ export function parse(text: string): Parsed {
     .map((m) => {
       const before = norm.slice(Math.max(0, m.sp.start - 24), m.sp.start)
       const removal =
-        removeSpans.some((r) => r.end <= m.sp.start && m.sp.start - r.end <= 14 && clause(r.start) === clause(m.sp.start)) ||
-        removeSpans.some((r) => r.start >= m.sp.end && r.start - m.sp.end <= 4 && /[஀-௿]/.test(r.word))
+        removeSpans.some((r) => r.end <= m.sp.start && m.sp.start - r.end <= 14 && clause(r.start) === clause(m.sp.start))
       const question = questionSpans.some((q) => Math.abs(q.start - m.sp.start) < 40) || /\?\s*$/.test(norm.trim()) && /^(\s)*(ada|got|do|is|any|有)/.test(norm)
       void before
       return {
@@ -323,7 +322,7 @@ export function parse(text: string): Parsed {
   }
   // "Big Mac meal with Milo": a "with <drink>" right after an explicit meal goes inside it.
   for (const m of meanings) {
-    if (!DRINK_IDS.has(m.id) || swapSpans.has(m.sp)) continue
+    if (!drinkIds().has(m.id) || swapSpans.has(m.sp)) continue
     const before = norm.slice(Math.max(0, m.sp.start - 12), m.sp.start)
     if (!has(before, W.with)) continue
     const host = [...items].reverse().find((it) => it.end <= m.sp.start && it.productId !== m.id)
@@ -336,7 +335,7 @@ export function parse(text: string): Parsed {
 
   // 10 ── intents & topics (on text without product names, so "spicy" in a name doesn't count)
   const f: Parsed['f'] = {
-    add: has(restNoMods, W.add) || has(norm, ['one more', 'satu lagi', 'lagi satu', '再来', 'இன்னொரு']),
+    add: has(restNoMods, W.add) || has(norm, ['one more', 'satu lagi', 'lagi satu', '再来']),
     remove: removeSpans.length > 0,
     modify: has(restNoMods, W.modify),
     cancel: has(restNoMods, W.cancelOrder),

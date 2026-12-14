@@ -2,14 +2,17 @@ import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { agent } from '@/ai/agent'
 import { AgentHttpError } from '@/ai/openrouter/openRouterAgent'
-import { say } from '@/ai/copy'
+import { say, stockList } from '@/ai/copy'
 import type { AgentContext, ChatMessage, ChoiceOption, OrderChange, ToolCall, UIBlock } from '@/ai/types'
 import type { Lang } from '@/data/types'
 import { RESTAURANT } from '@/data/menu'
 import { buzz, uid, sleep } from '@/lib/id'
-import { linesCount } from '@/lib/pricing'
+import { linesCount, moneyShort } from '@/lib/pricing'
+import { stockProblems } from '@/lib/stock'
+import { secureId } from '@/lib/api'
+import { loadCatalog } from '@/data/catalogSync'
 import { DEAL_MAP, activeDeals, fitFor, fittingDeals, orderTotal } from '@/lib/deals'
-import { orderService } from '@/services/localOrderService'
+import { orderService } from '@/services/remoteOrderService'
 import { OrderError, type Order, type OrderStatus, type PayMethod, type Payment, type StaffCall } from '@/services/orderTypes'
 import { HANDS_FREE } from '@/lib/mode'
 import { finishQuestion, itemQuestion } from '@/lib/itemQuestion'
@@ -117,6 +120,9 @@ async function execute(calls: ToolCall[], l: Lang): Promise<{ blocks: UIBlock[];
         break
       case 'show_products':
         blocks.push({ type: 'products', layout: c.args.layout ?? 'carousel', ...c.args })
+        break
+      case 'show_menu':
+        blocks.push({ type: 'menu', category: c.args.category })
         break
       case 'show_combos':
         blocks.push({ type: 'combos', ...c.args })
@@ -328,8 +334,11 @@ async function runChoice(messageId: string, optionId: string, echo = true): Prom
   }
 }
 
+/** Server rule for guest sessions: long and random, since it unlocks this visit's orders. */
+export const VALID_SESSION = /^[A-Za-z0-9_-]{16,80}$/
+
 const freshSession = () => ({
-  sessionId: uid('sess_'),
+  sessionId: secureId('sess_'),
   messages: [] as ChatMessage[],
   thinking: false,
   submitting: false,
@@ -359,8 +368,17 @@ export const useChat = create<ChatState>()(
 
       paying: false,
 
-      confirmReview: (messageId) =>
-        patchMessage(messageId, (m) => ({ ...m, blocks: m.blocks.map((b) => (b.type === 'review' && !b.submittedOrderId ? { ...b, stage: 'pay' } : b)) })),
+      confirmReview: (messageId) => {
+        // Something ran out while they were ordering: say so before opening payment.
+        const short = stockProblems(useCart.getState().lines)
+        if (short.length) {
+          const l = lang()
+          patchMessage(messageId, (m) => ({ ...m, blocks: m.blocks.map((b) => (b.type === 'review' && !b.submittedOrderId ? { ...b, stage: 'declined' } : b)) }))
+          push({ role: 'assistant', text: say(l, 'outOfStock', stockList(l, short)), lang: l, blocks: [] })
+          return
+        }
+        patchMessage(messageId, (m) => ({ ...m, blocks: m.blocks.map((b) => (b.type === 'review' && !b.submittedOrderId ? { ...b, stage: 'pay' } : b)) }))
+      },
 
       declineReview: (messageId) => {
         patchMessage(messageId, (m) => ({ ...m, blocks: m.blocks.map((b) => (b.type === 'review' && !b.submittedOrderId ? { ...b, stage: 'declined' } : b)) }))
@@ -440,6 +458,19 @@ export const useChat = create<ChatState>()(
           push({ role: 'assistant', text: say(l, 'sent', order.number, etaMinutes(order)), lang: l, blocks: [{ type: 'tracker', orderId: order.id }] })
           return true
         } catch (e) {
+          // The server has the last word on stock and prices.
+          if (e instanceof OrderError && (e.code === 'out_of_stock' || e.code === 'price_changed' || e.code === 'unknown_item')) {
+            await loadCatalog().catch(() => {})
+            closeOpenReviews()
+            if (e.code === 'price_changed') {
+              const total = e.total ?? orderTotal(useCart.getState().lines, useCart.getState().deals)
+              push({ role: 'assistant', text: say(l, 'priceChanged', moneyShort(total)), lang: l, blocks: [{ type: 'review', stage: 'confirm' }] })
+            } else {
+              const items = e.items?.length ? e.items : stockProblems(useCart.getState().lines)
+              push({ role: 'assistant', text: say(l, 'outOfStock', stockList(l, items)), lang: l, blocks: [] })
+            }
+            return false
+          }
           console.error(e)
           toast({ tone: 'error', text: translate(l, 'error.submit') })
           push({ role: 'assistant', text: say(l, 'submitFailed'), lang: l, blocks: [{ type: 'error', retrySubmit: true }] })
@@ -513,6 +544,17 @@ export const useChat = create<ChatState>()(
     },
   ),
 )
+
+/** Fold any open order summary / payment card (its order needs another look). */
+function closeOpenReviews(): void {
+  useChat.setState((s) => ({
+    messages: s.messages.map((m) =>
+      m.blocks.some((b) => b.type === 'review' && !b.submittedOrderId && b.stage !== 'declined')
+        ? { ...m, blocks: m.blocks.map((b) => (b.type === 'review' && !b.submittedOrderId ? { ...b, stage: 'declined' as const } : b)) }
+        : m,
+    ),
+  }))
+}
 
 function markReviewsSubmitted(orderId: string): void {
   useChat.setState((s) => ({

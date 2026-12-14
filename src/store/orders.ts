@@ -1,17 +1,20 @@
 import { create } from 'zustand'
-import { orderService } from '@/services/localOrderService'
+import { orderService } from '@/services/remoteOrderService'
 import type { Order, OrderDb, StaffCall } from '@/services/orderTypes'
 
 interface OrdersState {
   orders: Order[]
   staffCalls: StaffCall[]
   failNextSubmit: boolean
+  /** The first full load from the server has arrived. */
+  loaded: boolean
 }
 
 const fromDb = (db: OrderDb): OrdersState => ({
   orders: db.orders,
   staffCalls: db.staffCalls,
   failNextSubmit: !!db.failNextSubmit,
+  loaded: !!db.loaded,
 })
 
 /** Reactive mirror of the order service (synced across tabs). */

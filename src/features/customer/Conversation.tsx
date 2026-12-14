@@ -52,6 +52,9 @@ function UserMessage({ m }: { m: ChatMessage }) {
 const fmt = (n: number) => n.toLocaleString('en-US')
 
 /** Prototype meter: tokens and cost of the LLM call behind this reply. */
+/** Token and cost line under AI replies: for the developer only, never shown to guests unless switched on. */
+const SHOW_USAGE = import.meta.env.VITE_SHOW_AI_USAGE === 'true'
+
 function UsageLine({ u }: { u: TokenUsage }) {
   const title = [
     u.model,
@@ -91,7 +94,7 @@ function AssistantMessage({ m, active }: { m: ChatMessage; active: boolean }) {
           <BlockView block={b} message={m} active={active} />
         </div>
       ))}
-      {m.usage && <UsageLine u={m.usage} />}
+      {SHOW_USAGE && m.usage && <UsageLine u={m.usage} />}
     </div>
   )
 }

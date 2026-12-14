@@ -23,7 +23,7 @@ import { parse, type ItemMention, type Kind, type Parsed } from './parser'
 /**
  * A deterministic, rule-based stand-in for Gemini. It understands quantities,
  * per-unit customisations, drink/side swaps, ordinal edits ("the second
- * burger"), budgets and recommendations in EN / BM / 中文 / தமிழ் (and
+ * burger"), budgets and recommendations in EN / BM / 中文 (and
  * Manglish), and answers with the same tool calls a real LLM would emit.
  */
 
@@ -55,7 +55,7 @@ function reply(lang: Lang, text: string, toolCalls: ToolCall[] = [], suggestions
   return { lang, text, toolCalls, suggestions }
 }
 
-const GREET_PREFIX: Record<Lang, string> = { en: 'Hi! ', ms: 'Hai! ', zh: '您好！', ta: 'வணக்கம்! ' }
+const GREET_PREFIX: Record<Lang, string> = { en: 'Hi! ', ms: 'Hai! ', zh: '您好！' }
 
 function groupSummary(lang: Lang, args: AddItemArgs[]): string {
   // Collapse split lines of the same product back into one phrase.
@@ -71,7 +71,7 @@ function groupSummary(lang: Lang, args: AddItemArgs[]): string {
     const line: LineItem = { id: 'x', productId: first.productId, qty, mode: first.mode ?? 'alacarte', size: first.size, modifiers: [] }
     let s = `${qty}× ${lineTitle(line, lang)}`
     const p = getProduct(first.productId)
-    if (first.size === 'L' && (p.sizes || first.mode === 'meal')) s += ` (${lang === 'en' ? 'Large' : lang === 'ms' ? 'Besar' : lang === 'zh' ? '大份' : 'பெரியது'})`
+    if (first.size === 'L' && (p.sizes || first.mode === 'meal')) s += ` (${lang === 'en' ? 'Large' : lang === 'ms' ? 'Besar' : '大份'})`
     if (first.flavour && p.flavours) s += ` · ${p.flavours.find((f) => f.id === first.flavour)?.label[lang]}`
     if (first.mode === 'meal' && first.drinkId && first.drinkId !== p.meal?.defaultDrink) s += ` · ${PRODUCT_MAP[first.drinkId].name}`
     if (first.mode === 'meal' && first.sideId && first.sideId !== p.meal?.defaultSide) s += ` · ${PRODUCT_MAP[first.sideId].name}`
@@ -178,7 +178,8 @@ function route(p: Parsed, ctx: AgentContext, lang: Lang): AgentReply {
   if (p.qualifiers.has('light')) return showcase(lang, 'light')
   if (p.qualifiers.has('value')) return showcase(lang, 'value')
   if (p.categories.length) return category(p.categories.includes('promos') ? 'promos' : p.categories[0], lang)
-  if (p.f.recommend || p.qualifiers.has('popular') || p.f.menu) return showcase(lang, 'popular')
+  if (p.f.menu && !p.f.recommend) return reply(lang, say(lang, 'fullMenu'), [{ name: 'show_menu', args: {} }])
+  if (p.f.recommend || p.qualifiers.has('popular')) return showcase(lang, 'popular')
   if (p.f.greet) return reply(lang, say(lang, 'greet'), [], chips(lang, ['under20', 'popular', 'kids', 'drinks']))
   if (p.f.thanks) return reply(lang, say(lang, 'thanks'), [], chips(lang, ctx.cart.lines.length ? ['review', 'done'] : ['popular', 'dessert']))
   if (p.f.help) return reply(lang, say(lang, 'help'), [], chips(lang, ['under20', 'popular', 'kids']))

@@ -1,3 +1,4 @@
+import { MenuView } from './MenuBlock'
 import { useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import {
@@ -43,6 +44,8 @@ export function BlockView({ block, message, active }: { block: UIBlock; message:
   switch (block.type) {
     case 'products':
       return <ProductsView block={block} />
+    case 'menu':
+      return <MenuView block={block} />
     case 'combos':
       return <CombosView block={block} />
     case 'changes':

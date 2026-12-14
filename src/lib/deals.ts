@@ -1,5 +1,4 @@
-import { DEALS } from '../data/deals'
-import { PRODUCTS, getProduct } from '../data/menu'
+import { DEALS, PRODUCTS, getProduct, onCatalogChange } from '../data/menu'
 import type { AppliedDeal, Deal, LineItem, LineMode, Product, Size } from '../data/types'
 import { MEAL_DRINK_UPCHARGE, MEAL_SIDE_UPCHARGE } from '../data/menu'
 import { linesTotal, round } from './pricing'
@@ -31,8 +30,17 @@ function mealDeals(products: Product[]): Deal[] {
   return out
 }
 
-export const ALL_DEALS: Deal[] = [...DEALS, ...mealDeals(PRODUCTS)]
-export const DEAL_MAP: Record<string, Deal> = Object.fromEntries(ALL_DEALS.map((d) => [d.id, d]))
+/** Every deal the order can use: the restaurant's deals plus each product's meal. Rebuilt when the menu changes. */
+export const ALL_DEALS: Deal[] = []
+export const DEAL_MAP: Record<string, Deal> = {}
+
+function rebuildDeals() {
+  ALL_DEALS.splice(0, ALL_DEALS.length, ...DEALS, ...mealDeals(PRODUCTS))
+  for (const k of Object.keys(DEAL_MAP)) delete DEAL_MAP[k]
+  for (const d of ALL_DEALS) DEAL_MAP[d.id] = d
+}
+rebuildDeals()
+onCatalogChange(rebuildDeals)
 
 interface Unit {
   lineId: string

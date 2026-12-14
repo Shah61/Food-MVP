@@ -21,6 +21,8 @@ export interface Snapshot {
   /** Latest checkout card: confirm / pay / declined / paid, or none. */
   stage?: 'confirm' | 'pay' | 'declined' | 'paid'
   productsShown: string[]
+  /** The full menu card was shown. */
+  menuShown: boolean
   staffCalled: boolean
   errors: number
   /** Deal cards shown in this case, in order. */
@@ -37,7 +39,7 @@ type Check = (s: Snapshot) => string | null
 
 export interface TestCase {
   id: string
-  lang: 'EN' | 'BM' | 'ZH' | 'TA' | 'MIX'
+  lang: 'EN' | 'BM' | 'ZH' | 'MIX'
   title: string
   steps: Step[]
   checks: Check[]
@@ -103,13 +105,12 @@ const shownNone =
     return bad.length ? `showed ${label}: ${bad.join(', ')}` : null
   }
 const reply =
-  (lang: 'en' | 'ms' | 'zh' | 'ta'): Check =>
+  (lang: 'en' | 'ms' | 'zh'): Check =>
   (s) => {
     const t = s.lastReply
     if (!t) return 'no reply text'
     if (lang === 'zh') return /[㐀-鿿]/.test(t) ? null : 'reply not Chinese'
-    if (lang === 'ta') return /[஀-௿]/.test(t) ? null : 'reply not Tamil'
-    if (/[㐀-鿿஀-௿]/.test(t)) return `reply not ${lang}`
+    if (/[㐀-鿿]/.test(t)) return `reply not ${lang}`
     const got = detectLanguage(t, lang).lang
     return got === lang ? null : `reply looks ${got}, want ${lang}`
   }
@@ -133,6 +134,8 @@ const paidWithSaving: Check = (s) => {
   const o = s.orders.find((x) => x.payment && x.deals?.length)
   return o && o.deals!.some((d) => d.saving > 0) && Math.abs(o.total - o.payment!.amount) < 0.005 ? null : 'paid order missing deal saving'
 }
+const fullMenu: Check = (s) => (s.menuShown ? null : `no full menu card (showed only ${s.productsShown.length} cards)`)
+const emptyCart: Check = (s) => (s.cart.length ? `added ${s.cart.length} line(s) without being asked` : null)
 const noErrors: Check = (s) => (s.errors ? `${s.errors} error reply` : null)
 
 const spicy = (id: string) => !!PRODUCT_MAP[id]?.tags.includes('spicy')
@@ -258,24 +261,16 @@ export const CASES: TestCase[] = [
   },
   { id: 'zh-anything', lang: 'ZH', title: '"Anything tasty"', steps: [say('随便来点好吃的'), alc, keep, med], checks: [someItem, reply('zh')] },
 
-  // தமிழ்
-  { id: 'ta-order', lang: 'TA', title: 'Big Mac meal', steps: [say('எனக்கு ஒரு பிக் மேக் மீல் வேண்டும்'), keep], checks: [has('big-mac', { mode: 'meal' }), reply('ta')] },
-  { id: 'ta-kids', lang: 'TA', title: 'Kids options', steps: [say('குழந்தைகளுக்கு என்ன இருக்கிறது?')], checks: [shown(kids, 'Happy Meal'), reply('ta')] },
-  { id: 'ta-qty', lang: 'TA', title: 'Two, then one', steps: [say('இரண்டு சீஸ் பர்கர்'), alc, say('ஒன்று போதும்')], checks: [has('cheeseburger', { qty: 1 })] },
-  {
-    id: 'ta-pay',
-    lang: 'TA',
-    title: 'Finish → Yes → pay',
-    steps: [say('ஒரு மெக் சிக்கன் பர்கர் மற்றும் ஒரு கோக்'), alc, med, done, { tap: 'yes' }, { pay: 'card' }],
-    checks: [has('mcchicken', { mode: 'alacarte' }), has('coke'), noDealCard, paid],
-  },
+  // EN + BM + 中文 in one message
+  { id: 'mix3-order', lang: 'MIX', title: 'Three languages, one order', steps: [say('Boss nak satu Big Mac set, 饮料换 Milo please')], checks: [has('big-mac', { mode: 'meal', drink: 'iced-milo' })] },
+  { id: 'mix3-qty', lang: 'MIX', title: 'Malay + Chinese quantities', steps: [say('dua cheeseburger ala carte, 再来一个 apple pie')], checks: [has('cheeseburger', { qty: 2 }), has('apple-pie')] },
   {
     id: 'en-ask-chain', lang: 'EN', title: 'Asks meal, then side + drink, then "Is that all?"',
     steps: [say('can i get a mcchicken'), pick('meal-M'), keep, done],
     checks: [askedItem, has('mcchicken', { mode: 'meal' }), askedFinish, (s) => (s.stage === 'confirm' ? null : `stage ${s.stage}, want confirm`)],
   },
   { id: 'en-die', lang: 'EN', title: 'Off-topic "die": no crew call', steps: [say('DIE')], checks: [empty, noStaff, reply('en')] },
-  { id: 'ta-offtopic', lang: 'TA', title: 'Off-topic question', steps: [say('இன்று வானிலை எப்படி இருக்கும்?')], checks: [empty, reply('ta')] },
+  { id: 'ms-offtopic', lang: 'BM', title: 'Off-topic question', steps: [say('Cuaca hari ini macam mana?')], checks: [empty, reply('ms')] },
 
   // Mixed
   {
@@ -337,4 +332,8 @@ export const CASES: TestCase[] = [
     steps: [say('a filet o fish and a double cheeseburger'), alc, alc, { deal: 'yes' }, done, { tap: 'yes' }, { pay: 'card' }],
     checks: [applied('mix-match-2'), paid, paidWithSaving],
   },
+  // The whole menu, asked for in each language: the full menu card, not a hand-picked few.
+  { id: 'menu-en', lang: 'EN', title: '“Show me the whole menu” shows the full menu', steps: [say('show me the whole menu')], checks: [fullMenu, emptyCart, noErrors] },
+  { id: 'menu-bm', lang: 'BM', title: '“Boleh tunjuk semua menu?” shows the full menu', steps: [say('boleh tunjuk semua menu?')], checks: [fullMenu, emptyCart, noErrors] },
+  { id: 'menu-zh', lang: 'ZH', title: '“给我看完整菜单” shows the full menu', steps: [say('给我看完整菜单')], checks: [fullMenu, emptyCart, noErrors] },
 ]

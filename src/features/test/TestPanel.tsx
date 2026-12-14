@@ -25,8 +25,8 @@ export function TestPanel({ spec }: { spec: string }) {
         <FlaskConical className="size-4 text-gold" />
         <span className="flex-1 font-bold">
           {state ? `${results.length}/${state.total}` : 'LLM tests'}
-          {results.length > 0 && <span className="text-green-soft"> · {passed} ✓</span>}
-          {results.length - passed > 0 && <span className="text-gold"> · {results.length - passed} ✗</span>}
+          {results.length > 0 && <span className="text-green-soft"> · {passed} passed</span>}
+          {results.length - passed > 0 && <span className="text-gold"> · {results.length - passed} failed</span>}
         </span>
         <button
           type="button"
@@ -45,7 +45,7 @@ export function TestPanel({ spec }: { spec: string }) {
           <ul className="mt-2 max-h-48 space-y-0.5 overflow-y-auto">
             {results.map((r) => (
               <li key={r.id} title={r.failures.join('\n')} className={cn('truncate', r.pass ? 'text-cream/80' : 'text-gold')}>
-                {r.pass ? '✓' : '✗'} {r.id}
+                {r.pass ? 'PASS' : 'FAIL'} {r.id}
                 {!r.pass && <span className="text-cream/60"> · {r.failures[0]}</span>}
               </li>
             ))}

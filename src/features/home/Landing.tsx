@@ -12,6 +12,8 @@ import {
   MonitorPlay,
   PencilLine,
   Play,
+  Plus,
+  RefreshCw,
   QrCode,
   ScanLine,
   Smartphone,
@@ -19,7 +21,7 @@ import {
   X,
 } from 'lucide-react'
 import { FoodImage, Price } from '@/components/ui/primitives'
-import { getProduct } from '@/data/menu'
+import { seedProduct as getProduct } from '@/data/seedMenu'
 import { cn } from '@/lib/cn'
 import { warmMenuImages } from '@/lib/images'
 import { loadDemo, loadKitchen, prefetchWhenIdle } from '@/routes'
@@ -193,7 +195,7 @@ function Hero() {
           style={{ animationDelay: '360ms' }}
           className="animate-rise mt-9 flex flex-wrap gap-x-6 gap-y-2 text-[0.92rem] font-semibold text-muted"
         >
-          {['No app or sign-up', 'Four languages', 'Tap-only friendly'].map((x) => (
+          {['No app or sign-up', 'Three languages', 'Tap-only friendly'].map((x) => (
             <li key={x} className="inline-flex items-center gap-1.5">
               <Check className="size-4 text-green" strokeWidth={3} /> {x}
             </li>
@@ -203,7 +205,7 @@ function Hero() {
       <div className="home-hero-visual animate-rise" style={{ animationDelay: '200ms' }}>
         <div className="home-visual-label"><span className="size-1.5 rounded-full bg-green" /> FROM FIRST HELLO TO FIRST BITE <span>01 — 04</span></div>
         <HeroStage />
-        <div className="home-visual-caption"><span>Made for the way we order.</span><span>EN / BM / 中文 / தமிழ்</span></div>
+        <div className="home-visual-caption"><span>Made for the way we order.</span><span>EN / BM / 中文</span></div>
       </div>
     </section>
   )
@@ -382,7 +384,9 @@ function HowItWorks() {
             <span className="ml-auto rounded bg-blue-soft px-1.5 text-[0.7rem] font-bold text-blue">Preparing</span>
           </div>
           <p className="mt-1.5 text-[0.78rem] font-bold">2 × Spicy Chicken McDeluxe</p>
-          <p className="text-[0.7rem] font-bold text-red">✕ NO LETTUCE (1)</p>
+          <p className="flex items-center gap-1 text-[0.7rem] font-bold text-red">
+            <X className="size-3" strokeWidth={3} aria-hidden /> NO LETTUCE (1)
+          </p>
         </div>
       ),
     },
@@ -467,7 +471,7 @@ function Features() {
             </div>
           </div>
         </Tile>
-        <Tile delay={0.06} title="Comfortable for every age" text="Large type by default and one tap for even larger. Four languages with nothing to set up, and buttons big enough for any thumb.">
+        <Tile delay={0.06} title="Comfortable for every age" text="Large type by default and one tap for even larger. Three languages with nothing to set up, and buttons big enough for any thumb.">
           <div className="flex items-center gap-3">
             <span className="flex size-20 shrink-0 items-baseline justify-center rounded-3xl bg-ink pt-4 font-display text-[2.2rem] font-bold leading-none text-cream">
               A<span className="text-[1.5rem]">a</span>
@@ -475,7 +479,7 @@ function Features() {
             <div className="space-y-2">
               {[
                 [Type, 'Large text'],
-                [LanguagesIcon, 'Four languages'],
+                [LanguagesIcon, 'Three languages'],
                 [Hand, 'Tap-only works'],
               ].map(([Icon, label]) => {
                 const I = Icon as typeof Type
@@ -531,7 +535,7 @@ function Languages() {
     { native: 'English', code: 'EN', say: 'I’m hungry, what can I get for under RM20?', play: 'budget' },
     { native: 'Bahasa Melayu', code: 'MS', say: 'Saya nak dua spicy chicken McDeluxe, satu tak nak sayur, air tukar Milo.', play: 'manglish' },
     { native: '中文', code: 'ZH', say: '我要一个巨无霸套餐，饮料换美禄，还要一个苹果派', play: 'zh' },
-    { native: 'தமிழ்', code: 'TA', say: 'எனக்கு இரண்டு ஸ்பைசி ஆயம் கோரெங் மீல் வேண்டும்', play: 'ta' },
+    { native: 'Campur-campur', code: 'MIX', say: 'Boss, nak dua Ayam Goreng spicy, 再加一个 Coke large', play: 'mix' },
   ]
   return (
     <section id="languages" className="scroll-mt-16 border-y border-line bg-paper py-24 sm:py-32">
@@ -571,7 +575,12 @@ function Kitchen() {
   const a = kitchenLine(buildLine({ productId: 'big-mac', mode: 'meal', drinkId: 'iced-lemon-tea', modifiers: ['no-pickles'] }))
   const b = kitchenLine(buildLine({ productId: 'ayam-goreng', mode: 'meal', size: 'L', flavour: 'spicy' }))
   const TONE: Record<string, string> = { remove: 'font-bold text-red', extra: 'font-bold text-green', swap: 'font-semibold text-blue', info: 'text-muted' }
-  const MARK: Record<string, string> = { remove: '✕', extra: '+', swap: '↻', info: '·' }
+  const MARK: Record<string, ReactNode> = {
+    remove: <X className="size-3.5" strokeWidth={3} />,
+    extra: <Plus className="size-3.5" strokeWidth={3} />,
+    swap: <RefreshCw className="size-3" strokeWidth={2.75} />,
+    info: '·',
+  }
   const Row = ({ k }: { k: ReturnType<typeof kitchenLine> }) => (
     <li className="flex gap-3 border-t border-dashed border-line-2 px-4 py-3">
       <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-ink font-mono text-[1.05rem] font-bold text-cream">{k.qty}</span>
@@ -586,7 +595,7 @@ function Kitchen() {
         </p>
         {k.details.map((d, i) => (
           <p key={i} className={cn('text-[0.88rem]', TONE[d.tone])}>
-            <span className="inline-block w-4 text-center">{MARK[d.tone]}</span>
+            <span aria-hidden className="mr-0.5 inline-grid w-4 place-items-center align-[-0.15em]">{MARK[d.tone]}</span>
             {d.text}
           </p>
         ))}
@@ -765,7 +774,7 @@ function Developers() {
                 {'}'})
                 {'\n\n'}
                 <span className="text-white/40">screen </span>
-                <span className="text-white">✓ Spicy Chicken McDeluxe Meal</span>
+                <span className="text-white">Spicy Chicken McDeluxe Meal</span>
                 {'\n         '}
                 <span className="text-white/40 line-through">Medium</span> → <span className="text-gold">Large</span> <span className="text-white/45">+RM1.50</span>
               </code>

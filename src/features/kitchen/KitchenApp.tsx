@@ -9,11 +9,13 @@ import { cn } from '@/lib/cn'
 import { sounds } from '@/lib/sound'
 import { clock, elapsed } from '@/lib/time'
 import { useClock } from '@/lib/clock'
-import { orderService } from '@/services/localOrderService'
+import { orderService } from '@/services/remoteOrderService'
 import type { Order } from '@/services/orderTypes'
 import { useOrders } from '@/store/orders'
 import { toast } from '@/store/toasts'
 import { useOrderAlerts } from './alerts'
+import { KitchenGate } from './KitchenGate'
+import { useCatalogVersion } from '@/data/catalogSync'
 import { COLUMNS, KitchenBoard, columnOf, groupByColumn } from './KitchenBoard'
 import { COLUMN_META } from './Ticket'
 import { StaffCalls } from './StaffCalls'
@@ -51,26 +53,40 @@ const quiet = 'inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-f
 
 /** The full kitchen display for a working shift. The live demo shows a calmer cut of the same board. */
 export function KitchenApp() {
+  return (
+    <KitchenGate>
+      <KitchenBoardScreen />
+    </KitchenGate>
+  )
+}
+
+function KitchenBoardScreen() {
+  useCatalogVersion()
   const [params] = useSearchParams()
   const embed = params.get('embed') === '1'
   const orders = useOrders((s) => s.orders)
   const staffCalls = useOrders((s) => s.staffCalls)
+  const loaded = useOrders((s) => s.loaded)
   const [soundOn, setSoundOn] = useState(false)
   const [showDone, setShowDone] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
 
   const openCalls = staffCalls.filter((c) => !c.acknowledged)
-  const flash = useOrderAlerts(orders, { sound: soundOn })
+  const flash = useOrderAlerts(orders, { sound: soundOn, loaded })
   const callCount = useRef(staffCalls.length)
   useEffect(() => {
+    if (!loaded) {
+      callCount.current = Infinity // calls that are already waiting when the board loads don't ring
+      return
+    }
     if (staffCalls.length > callCount.current && soundOn) sounds.alert()
     callCount.current = staffCalls.length
-  }, [staffCalls.length, soundOn])
+  }, [staffCalls.length, soundOn, loaded])
 
   useEffect(() => {
     document.documentElement.lang = 'en'
     document.documentElement.removeAttribute('data-text')
-    document.title = 'Kitchen · Order by Chat (Demo)'
+    document.title = `Kitchen · ${RESTAURANT.name}`
   }, [])
 
   const byColumn = useMemo(() => groupByColumn(orders), [orders])
@@ -130,7 +146,7 @@ export function KitchenApp() {
             <span className="font-mono text-muted">{done.length}</span>
           </button>
           {!embed && (
-            <a href="/table/12" target="_blank" rel="noreferrer" className={cn(quiet, 'hidden xl:inline-flex')}>
+            <a href="/table/12" target="_blank" rel="noreferrer" className={cn(quiet.replace('inline-flex', 'hidden xl:inline-flex'))}>
               Table 12 <ExternalLink className="size-3.5 opacity-60" />
             </a>
           )}
@@ -140,18 +156,18 @@ export function KitchenApp() {
               if (!confirmReset) {
                 setConfirmReset(true)
                 setTimeout(() => setConfirmReset(false), 2500)
-                if (window.matchMedia('(max-width: 1279px)').matches) toast({ tone: 'warning', text: 'Tap reset again to clear all demo orders' })
+                if (window.matchMedia('(max-width: 1279px)').matches) toast({ tone: 'warning', text: 'Tap again to clear finished tickets' })
                 return
               }
-              orderService.reset(true)
+              orderService.reset()
               setConfirmReset(false)
-              toast({ tone: 'info', text: 'Demo orders reset' })
+              toast({ tone: 'info', text: 'Finished tickets cleared from this screen' })
             }}
             className={cn(quiet, confirmReset && 'bg-red text-white hover:bg-red-dark')}
-            title="Reset demo orders"
+            title="Clear finished tickets from this screen (orders stay in the admin)"
           >
             <RotateCcw className="size-4" />
-            <span className="max-xl:hidden">{confirmReset ? 'Tap again to reset' : 'Reset'}</span>
+            <span className="max-xl:hidden">{confirmReset ? 'Tap again to clear' : 'Clear board'}</span>
           </button>
         </div>
       </header>

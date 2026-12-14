@@ -34,6 +34,10 @@ export interface Order {
   deals?: OrderDeal[]
   /** Kitchen-side checklist of finished line ids. */
   checked: string[]
+  /** "guest", or the staff member who cancelled. */
+  cancelledBy?: string
+  /** Stock was given back when the order was cancelled. */
+  restocked?: boolean
 }
 
 export interface StaffCall {
@@ -80,13 +84,28 @@ export interface OrderDb {
   counter: number
   /** Demo switch: make the next submit fail to show the error state. */
   failNextSubmit?: boolean
+  /** False until the first full load from the server: what arrives then is not "new". */
+  loaded?: boolean
+}
+
+export interface StockShortage {
+  productId: string
+  name: string
+  need: number
+  left: number
 }
 
 export class OrderError extends Error {
-  code: 'too_late' | 'not_found' | 'network'
-  constructor(code: OrderError['code'], message: string) {
+  code: 'too_late' | 'not_found' | 'network' | 'out_of_stock' | 'price_changed' | 'unknown_item' | 'unauthorized'
+  /** out_of_stock: what ran short. */
+  items?: StockShortage[]
+  /** price_changed: the total the server worked out. */
+  total?: number
+  constructor(code: OrderError['code'], message: string, extra: { items?: StockShortage[]; total?: number } = {}) {
     super(message)
     this.code = code
+    this.items = extra.items
+    this.total = extra.total
   }
 }
 

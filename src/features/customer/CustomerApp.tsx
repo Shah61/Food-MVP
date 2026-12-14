@@ -4,7 +4,10 @@ import { AnimatePresence, motion } from 'motion/react'
 import { Clapperboard, Play, Square, X } from 'lucide-react'
 import { Toasts } from '@/components/ui/Toasts'
 import { applyDocumentSettings, useSettings } from '@/store/settings'
-import { startOrderSync, useChat } from '@/store/chat'
+import { VALID_SESSION, startOrderSync, useChat } from '@/store/chat'
+import { loadCatalog, useCatalogLive, useCatalogVersion } from '@/data/catalogSync'
+import { orderService } from '@/services/remoteOrderService'
+import { BrandMark } from '@/components/ui/primitives'
 import { useCart } from '@/store/cart'
 import { useDemoBridge, restartTable } from '@/features/demo/bridge'
 import { runScenario, stopScenario, type Progress } from '@/features/demo/runner'
@@ -45,12 +48,53 @@ function isNewVisit(tableId: string): boolean {
   return nav?.type !== 'reload' && nav?.type !== 'back_forward'
 }
 
+/** Guests need the live menu (prices, stock) before they can order. */
 export function CustomerApp() {
+  const live = useCatalogLive()
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    if (live) return
+    let cancelled = false
+    const slowTimer = window.setTimeout(() => setSlow(true), 2500)
+    const tryLoad = (attempt = 0): void => {
+      loadCatalog().catch(() => {
+        if (!cancelled) window.setTimeout(() => tryLoad(attempt + 1), Math.min(8000, 1000 * (attempt + 1)))
+      })
+    }
+    tryLoad()
+    return () => {
+      cancelled = true
+      window.clearTimeout(slowTimer)
+    }
+  }, [live])
+  if (!live) return <GuestLoading slow={slow} />
+  return <CustomerScreen />
+}
+
+function GuestLoading({ slow }: { slow: boolean }) {
+  const lang = useSettings((s) => s.lang)
+  const t = (en: string, ms: string, zh: string) => (lang === 'ms' ? ms : lang === 'zh' ? zh : en)
+  return (
+    <div className="grid h-dvh place-items-center bg-cream px-8 text-center text-ink" role="status" aria-live="polite">
+      <div>
+        <div className="mx-auto grid size-14 place-items-center rounded-full bg-red text-gold shadow-[0_8px_20px_-8px_rgb(218_41_28/0.7)]">
+          <BrandMark className="size-7" />
+        </div>
+        <p className="mt-5 font-display text-[1.2rem] font-bold">{slow ? t('Getting the kitchen ready…', 'Menyediakan dapur…', '正在准备厨房…') : t('Opening the menu…', 'Membuka menu…', '正在打开菜单…')}</p>
+        {slow && <p className="mx-auto mt-2 max-w-[18rem] text-[0.95rem] text-muted">{t('This can take a few seconds the first time.', 'Ini mungkin ambil beberapa saat kali pertama.', '第一次可能需要几秒钟。')}</p>}
+      </div>
+    </div>
+  )
+}
+
+function CustomerScreen() {
+  useCatalogVersion()
   const { tableId = '12' } = useParams()
   const [params] = useSearchParams()
   // A new guest starts clean before the first render, so the last guest's chat never shows, not even fading out.
   useState(() => {
-    if (isNewVisit(tableId)) restartTable()
+    // Sessions from older versions of the app aren't accepted by the server any more.
+    if (isNewVisit(tableId) || !VALID_SESSION.test(useChat.getState().sessionId)) restartTable()
   })
   const embed = params.get('embed') === '1'
   const demo = params.get('demo') === '1'
@@ -66,6 +110,8 @@ export function CustomerApp() {
     if (isNewVisit(tableId)) restartTable()
     if (useChat.getState().table !== tableId) useChat.getState().setTable(tableId)
   }, [tableId])
+  const sessionId = useChat((s) => s.sessionId)
+  useEffect(() => orderService.connectGuest(sessionId), [sessionId])
   useEffect(() => startOrderSync(), [])
   useEffect(() => warmMenuImages(), [])
   useAppViewport()

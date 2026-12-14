@@ -27,7 +27,8 @@ async function say(text: string) {
   console.log(`\n» ${text}\n  [${r.lang}] ${r.text}`)
   console.log('  tools:', r.toolCalls.map((t) => t.name + (t.name === 'show_products' ? `(${t.args.productIds.join(',')})` : '')).join(', ') || '—')
   apply(r.toolCalls)
-  if (pending) console.log('  choices:', pending.map((o) => o.label).join(' | '))
+  const shown = pending as ChoiceOption[] | undefined
+  if (shown) console.log('  choices:', shown.map((o) => o.label).join(' | '))
   printCart()
 }
 
@@ -81,10 +82,10 @@ async function main() {
   await say('改成大份')
   useCart.getState().clear()
 
-  console.log('\n══ Scenario: தமிழ் ══')
-  await say('வணக்கம்! காரமான உணவு என்ன இருக்கிறது?')
-  await say('எனக்கு இரண்டு ஸ்பைசி ஆயம் கோரெங் மீல் வேண்டும்')
-  await say('ஒரு கோக் சேர்க்கவும்')
+  console.log('\n══ Scenario: EN + BM + 中文 ══')
+  await say('Hi boss, ada apa yang pedas?')
+  await say('Okay nak dua Ayam Goreng spicy, ala carte')
+  await say('再加一个 Coke large')
   useCart.getState().clear()
 
   console.log('\n══ Misc ══')

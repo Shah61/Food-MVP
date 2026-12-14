@@ -25,7 +25,7 @@ export function unitPrice(line: LineItem): number {
   return round(price)
 }
 
-export const lineTotal = (line: LineItem) => round(unitPrice(line) * line.qty)
+export const lineTotal = (line: LineItem) => round((line.unitPrice ?? unitPrice(line)) * line.qty)
 export const linesTotal = (lines: LineItem[]) => round(lines.reduce((s, l) => s + lineTotal(l), 0))
 export const linesCount = (lines: LineItem[]) => lines.reduce((s, l) => s + l.qty, 0)
 
@@ -33,15 +33,14 @@ export function round(n: number) {
   return Math.round(n * 100) / 100
 }
 
-const MEAL_WORD: Record<Lang, string> = { en: 'Meal', ms: 'Set', zh: '套餐', ta: 'மீல்' }
+const MEAL_WORD: Record<Lang, string> = { en: 'Meal', ms: 'Set', zh: '套餐' }
 const SIZE_WORD: Record<Lang, { M: string; L: string }> = {
   en: { M: 'Medium', L: 'Large' },
   ms: { M: 'Sederhana', L: 'Besar' },
   zh: { M: '中份', L: '大份' },
-  ta: { M: 'நடுத்தரம்', L: 'பெரியது' },
 }
-const DRINK_WORD: Record<Lang, string> = { en: 'Drink', ms: 'Air', zh: '饮料', ta: 'பானம்' }
-const SIDE_WORD: Record<Lang, string> = { en: 'Side', ms: 'Sampingan', zh: '小食', ta: 'பக்க உணவு' }
+const DRINK_WORD: Record<Lang, string> = { en: 'Drink', ms: 'Air', zh: '饮料' }
+const SIDE_WORD: Record<Lang, string> = { en: 'Side', ms: 'Sampingan', zh: '小食' }
 
 export const sizeWord = (lang: Lang, s: 'M' | 'L') => SIZE_WORD[lang][s]
 

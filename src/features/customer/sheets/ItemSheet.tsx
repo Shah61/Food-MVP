@@ -173,10 +173,10 @@ export function ItemSheet() {
                 value={line.size ?? 'M'}
                 onChange={(size) => set({ size })}
                 options={[
-                  { value: 'M', label: lang === 'en' ? 'Medium' : lang === 'ms' ? 'Sederhana' : lang === 'zh' ? '中份' : 'நடுத்தரம்' },
+                  { value: 'M', label: lang === 'en' ? 'Medium' : lang === 'ms' ? 'Sederhana' : '中份' },
                   {
                     value: 'L',
-                    label: `${lang === 'en' ? 'Large' : lang === 'ms' ? 'Besar' : lang === 'zh' ? '大份' : 'பெரியது'} +RM${(p.sizes && line.mode !== 'meal' ? p.sizes.L - p.sizes.M : p.meal!.largeUpcharge!).toFixed(2)}`,
+                    label: `${lang === 'en' ? 'Large' : lang === 'ms' ? 'Besar' : '大份'} +RM${(p.sizes && line.mode !== 'meal' ? p.sizes.L - p.sizes.M : p.meal!.largeUpcharge!).toFixed(2)}`,
                   },
                 ]}
               />
@@ -260,7 +260,7 @@ export function ItemSheet() {
                   setLine({ ...line, modifiers: mods })
                 }}
                 options={[
-                  { value: 'normal', label: lang === 'en' ? 'Normal' : lang === 'ms' ? 'Biasa' : lang === 'zh' ? '正常' : 'சாதாரண' },
+                  { value: 'normal', label: lang === 'en' ? 'Normal' : lang === 'ms' ? 'Biasa' : '正常' },
                   { value: 'less', label: MODIFIERS['less-ice'].label[lang] },
                   { value: 'no', label: MODIFIERS['no-ice'].label[lang] },
                 ]}

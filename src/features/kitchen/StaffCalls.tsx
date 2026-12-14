@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { BellRing } from 'lucide-react'
 import { useClock } from '@/lib/clock'
 import { elapsed } from '@/lib/time'
-import { orderService } from '@/services/localOrderService'
+import { orderService } from '@/services/remoteOrderService'
 import type { StaffCall } from '@/services/orderTypes'
 
 function Since({ at }: { at: number }) {

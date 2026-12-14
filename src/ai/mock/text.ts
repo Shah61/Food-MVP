@@ -1,4 +1,4 @@
-// Text utilities for the rule-based mock agent. Handles Latin, CJK and Tamil scripts.
+// Text utilities for the rule-based mock agent. Handles Latin and CJK scripts.
 
 export interface Span {
   start: number
@@ -6,7 +6,6 @@ export interface Span {
   word: string
 }
 
-const TAMIL = /[஀-௿]/
 const CJK = /[㐀-鿿]/
 const LATIN_WORD = /[a-z0-9]/
 
@@ -33,10 +32,6 @@ function boundaryOk(s: string, start: number, end: number, word: string) {
   const before = s[start - 1] ?? ' '
   const after = s[end] ?? ' '
   if (CJK.test(first)) return true
-  if (TAMIL.test(first)) {
-    // Tamil words take suffixes (கோக்கை, பர்கரும்) — only check the left edge.
-    return !TAMIL.test(before)
-  }
   if (LATIN_WORD.test(first) && LATIN_WORD.test(before)) return false
   if (LATIN_WORD.test(last) && LATIN_WORD.test(after)) return false
   return true
@@ -70,4 +65,3 @@ export function blank(s: string, spans: Span[]) {
 }
 
 export const isCjk = (s: string) => CJK.test(s)
-export const isTamil = (s: string) => TAMIL.test(s)

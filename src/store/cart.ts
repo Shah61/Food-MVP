@@ -85,7 +85,9 @@ export const useCart = create<CartState>()(
         if (idx < 0) return null
         const original = lines[idx]
         let change: OrderChange
-        if (units && units < original.qty) {
+        // A new quantity is about the whole line ("make it one"): never split the line for it,
+        // or the guest keeps the old units alongside the changed ones.
+        if (units && units < original.qty && patch.quantity == null) {
           lines[idx] = { ...original, qty: original.qty - units }
           const split = applyPatch({ ...original, id: uid('l_'), qty: units }, patch)
           lines.splice(idx + 1, 0, split)

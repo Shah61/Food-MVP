@@ -1,4 +1,4 @@
-// Multilingual keyword lists (English, Bahasa Melayu incl. casual/SMS spellings, Mandarin, Tamil).
+// Multilingual keyword lists (English, Bahasa Melayu incl. casual/SMS spellings, Mandarin).
 import type { CategoryId } from '@/data/types'
 
 export const NUMBER_WORDS: Record<string, number> = {
@@ -7,20 +7,20 @@ export const NUMBER_WORDS: Record<string, number> = {
   satu: 1, dua: 2, tiga: 3, empat: 4, lima: 5, enam: 6, tujuh: 7, lapan: 8, sembilan: 9, sepuluh: 10,
   sebiji: 1, secawan: 1, sekotak: 1, seketul: 1, sepinggan: 1, sebungkus: 1, sebuah: 1,
   一: 1, 两: 2, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10,
-  ஒரு: 1, ஒன்று: 1, ஒண்ணு: 1, இரண்டு: 2, ரெண்டு: 2, மூன்று: 3, மூணு: 3, நான்கு: 4, நாலு: 4, ஐந்து: 5, அஞ்சு: 5,
+
 }
 
 export const ORDINAL_WORDS: Record<string, number> = {
   first: 1, '1st': 1, second: 2, '2nd': 2, third: 3, '3rd': 3, fourth: 4, '4th': 4, last: -1,
   pertama: 1, kedua: 2, ketiga: 3, keempat: 4, terakhir: -1, 'yang last': -1,
   第一: 1, 第二: 2, 第三: 3, 第四: 4, 最后: -1,
-  முதல்: 1, முதலாவது: 1, இரண்டாவது: 2, மூன்றாவது: 3, கடைசி: -1,
+
 }
 
 /** Words that mark a clause boundary (besides punctuation). */
 export const CONNECTORS = [
   ' and ', ' also ', ' plus ', ' then ', ' & ', ' dan ', ' serta ', ' lepas tu ', ' pastu ', ' lagi satu ',
-  '和', '还有', '还要', '另外', '再来', 'மற்றும்', 'அப்புறம்', 'அதோடு',
+  '和', '还有', '还要', '另外', '再来',
 ]
 
 export const MALAY_MARKERS = [
@@ -49,116 +49,111 @@ export const W = {
   add: ['add', 'i want', 'i would like', "i'd like", 'i’d like', 'can i get', 'can i have', 'could i get', 'could i have',
     'give me', 'get me', "i'll have", "i'll take", 'i will have', 'i will take', 'let me get', 'let me have', 'one more',
     'nak', 'nk', 'mahu', 'mau', 'hendak', 'tambah', 'bagi', 'beri', 'order', 'pesan',
-    '我要', '要', '来', '加', '点', '再来', '给我', 'வேண்டும்', 'வேணும்', 'சேர்', 'சேர்க்கவும்', 'சேருங்கள்', 'கொடு', 'தாங்க', 'கொடுங்கள்'],
+    '我要', '要', '来', '加', '点', '再来', '给我'],
   remove: ['remove', 'delete', 'take out', 'take off', 'drop', 'get rid of', "don't want", 'dont want', 'do not want', 'no more',
     'buang', 'keluarkan', 'tak jadi', 'tak nak', 'tk nak', 'x nak', 'xnak', 'takmo', 'tak mahu', 'tak mau', 'batal', 'cancel',
-    '不要了', '不要', '去掉', '删除', '删掉', '拿掉', '取消', '退掉',
-    'நீக்கு', 'நீக்கவும்', 'நீக்குங்கள்', 'வேண்டாம்', 'ரத்து', 'எடுத்துவிடு'],
+    '不要了', '不要', '去掉', '删除', '删掉', '拿掉', '取消', '退掉',],
   modify: ['make', 'change', 'switch', 'swap', 'replace', 'upsize', 'upgrade', 'turn', 'jadikan', 'jadi', 'tukar', 'ganti',
-    'ubah', 'besarkan', '改', '换', '改成', '换成', '加大', '升级', 'மாற்று', 'மாற்றவும்', 'மாற்றுங்கள்', 'ஆக்கு'],
+    'ubah', 'besarkan', '改', '换', '改成', '换成', '加大', '升级'],
   swap: ['change', 'swap', 'switch', 'replace', 'instead', 'tukar', 'ganti', 'jadi', 'change to', 'switch to',
-    '换', '改', '换成', '改成', 'மாற்று', 'மாற்றவும்', 'பதிலாக', 'மாத்து'],
-  drinkIntro: ['drink', 'drinks', 'beverage', 'air', 'minuman', 'minum', '饮料', '饮品', '喝', 'பானம்', 'குடிக்க'],
-  sideIntro: ['side', 'sampingan', '小食', '配餐', 'பக்க'],
-  with: ['with', 'dengan', 'sama', '配', '加上', 'உடன்'],
-  cancelOrder: ['cancel', 'batal', 'batalkan', 'cancel order', 'cancel my order', 'tak jadi order', '取消', 'ரத்து'],
+    '换', '改', '换成', '改成'],
+  drinkIntro: ['drink', 'drinks', 'beverage', 'air', 'minuman', 'minum', '饮料', '饮品', '喝'],
+  sideIntro: ['side', 'sampingan', '小食', '配餐'],
+  with: ['with', 'dengan', 'sama', '配', '加上'],
+  cancelOrder: ['cancel', 'batal', 'batalkan', 'cancel order', 'cancel my order', 'tak jadi order', '取消'],
   clear: ['start over', 'clear', 'clear everything', 'remove everything', 'remove all', 'delete all', 'empty', 'kosongkan',
-    'buang semua', 'mula semula', '全部清除', '清空', '重新', 'எல்லாவற்றையும் நீக்கு', 'அனைத்தையும் நீக்கு'],
+    'buang semua', 'mula semula', '全部清除', '清空', '重新'],
   review: ['my order', 'the order', 'what did i order', "what's in my order", 'order summary', 'review', 'check order',
     'check my order', 'see my order', 'show my order', 'bill', 'how much', 'total', 'berapa', 'jumlah', 'semak', 'tengok pesanan',
-    'pesanan saya', 'order saya', 'semua sekali', 'kira', '我的订单', '多少钱', '总共', '一共', '看订单', '看看订单', '账单',
-    'என் ஆர்டர்', 'மொத்தம்', 'எவ்வளவு', 'பில்'],
+    'pesanan saya', 'order saya', 'semua sekali', 'kira', '我的订单', '多少钱', '总共', '一共', '看订单', '看看订单', '账单',],
   checkout: ["that's all", 'that is all', "that's it", 'that is it', 'thats all', 'thats it', 'done', 'finish', 'confirm',
     'checkout', 'check out', 'place order', 'place my order', 'place the order', 'submit', 'ready to order', 'send it',
     'send to kitchen', 'itu je', 'itu sahaja', 'itu saja', 'dah cukup', 'cukup', 'sahkan', 'hantar', 'dah siap order',
-    '就这些', '就这样', '确认', '下单', '可以了', '好了', 'அவ்வளவுதான்', 'அவ்வளவு தான்', 'உறுதி', 'அனுப்பு', 'போதும்'],
+    '就这些', '就这样', '确认', '下单', '可以了', '好了'],
   status: ['where is my food', "where's my food", 'wheres my food', 'how long', 'status', 'is my order ready', 'ready yet',
     'my food', 'still waiting', 'mana makanan', 'lama lagi', 'dah siap', 'siap ke', 'bila siap', 'lambat', 'mana order',
-    '我的餐呢', '好了吗', '要多久', '还要多久', '还没好', 'எப்போது', 'எவ்வளவு நேரம்', 'தயாரா', 'என் உணவு'],
+    '我的餐呢', '好了吗', '要多久', '还要多久', '还没好'],
   staff: ['call staff', 'call a staff', 'call someone', 'someone come', 'come to my table', 'waiter', 'waitress', 'crew', 'human', 'manager', 'speak to someone',
-    'panggil', 'staff', 'pekerja', 'pelayan', '服务员', '叫人', '工作人员', 'ஊழியர்', 'பணியாளர்', 'யாராவது'],
-  thanks: ['thank', 'thanks', 'thank you', 'tq', 'ty', 'terima kasih', 'trima kasih', 'makasih', '谢谢', '多谢', '感谢', 'நன்றி'],
+    'panggil', 'staff', 'pekerja', 'pelayan', '服务员', '叫人', '工作人员'],
+  thanks: ['thank', 'thanks', 'thank you', 'tq', 'ty', 'terima kasih', 'trima kasih', 'makasih', '谢谢', '多谢', '感谢'],
   greet: ['hi', 'hello', 'hey', 'hai', 'helo', 'hallo', 'assalamualaikum', 'salam', 'selamat pagi', 'selamat petang',
-    'selamat malam', 'good morning', 'good afternoon', 'good evening', '你好', '您好', '哈喽', '嗨', 'வணக்கம்'],
-  help: ['help', 'how does this work', 'what can you do', 'how to order', 'macam mana', 'cara order', '怎么用', '帮助', '怎么点',
-    'உதவி', 'எப்படி'],
+    'selamat malam', 'good morning', 'good afternoon', 'good evening', '你好', '您好', '哈喽', '嗨'],
+  help: ['help', 'how does this work', 'what can you do', 'how to order', 'macam mana', 'cara order', '怎么用', '帮助', '怎么点',],
   yes: ['yes', 'yeah', 'yep', 'yup', 'sure', 'ok', 'okay', 'alright', 'please do', 'go ahead', 'ya', 'boleh', 'betul', 'ok lah',
-    'okay lah', 'jom', 'baik', 'set', '好', '好的', '是', '可以', '对', '行', 'ஆம்', 'சரி', 'ஓகே', 'ஆமா'],
+    'okay lah', 'jom', 'baik', 'set', '好', '好的', '是', '可以', '对', '行'],
   no: ['no', 'nope', 'no thanks', 'no thank you', 'nah', 'not now', 'tak', 'tidak', 'tak payah', 'takpe', 'tak apa', 'xpe',
-    'tak perlu', '不用', '不了', '不要了', '算了', 'இல்லை', 'வேண்டாம்', 'தேவையில்லை'],
+    'tak perlu', '不用', '不了', '不要了', '算了'],
   question: ['do you have', 'do you sell', 'got any', 'you got', 'is there', 'are there', 'what is', "what's", 'whats',
     'how much is', 'how much for', 'tell me about', 'ada tak', 'ada ke', 'ada x', 'apa itu', 'apa tu', 'berapa harga',
-    '有没有', '有吗', '是什么', '多少钱', 'இருக்கா', 'இருக்கிறதா', 'உள்ளதா', 'உண்டா', 'என்ன விலை'],
+    '有没有', '有吗', '是什么', '多少钱'],
   recommend: ['recommend', 'recommendation', 'suggest', 'suggestion', "what's good", 'what is good', 'whats good', 'popular',
     'best', 'favourite', 'favorite', 'signature', 'hungry', 'what should i', 'what can i get', 'what can i have', 'any ideas',
     'cadang', 'cadangkan', 'syor', 'syorkan', 'sedap', 'lapar', 'apa yang best', 'apa yang sedap', 'apa best',
-    '推荐', '好吃', '招牌', '饿', '吃什么', 'பரிந்துரை', 'பசி', 'சிறந்த', 'என்ன சாப்பிடலாம்'],
-  menu: ['menu', 'everything', 'what do you have', 'what do you sell', 'apa ada', 'ada apa', '菜单', '有什么', 'மெனு', 'என்ன இருக்கிறது', 'என்ன இருக்கு'],
-  all: ['all', 'both', 'them', 'everything', 'each', 'semua', 'kedua dua', 'dua dua', '都', '全部', '两个都', 'எல்லா', 'இரண்டும்'],
-  it: ['it', 'that', 'this one', 'itu', 'ini', 'tu', '这个', '那个', 'அது', 'இது'],
+    '推荐', '好吃', '招牌', '饿', '吃什么'],
+  menu: ['menu', 'everything', 'what do you have', 'what do you sell', 'apa ada', 'ada apa', '菜单', '有什么'],
+  all: ['all', 'both', 'them', 'everything', 'each', 'semua', 'kedua dua', 'dua dua', '都', '全部', '两个都'],
+  it: ['it', 'that', 'this one', 'itu', 'ini', 'tu', '这个', '那个'],
 }
 
 export const QUALIFIERS = {
   kids: ['kid', 'kids', 'child', 'children', 'son', 'daughter', 'toddler', 'little one', 'anak', 'budak', 'kanak kanak', 'cucu',
-    '孩子', '小孩', '儿童', '小朋友', '孙子', 'குழந்தை', 'குழந்தைகள்', 'பிள்ளை', 'பிள்ளைகள்'],
-  spicy: ['spicy', 'hot and spicy', 'pedas', 'berapi', '辣', '香辣', 'காரம்', 'காரமான', 'ஸ்பைசி'],
-  mild: ['not spicy', 'no spicy', 'mild', 'tak pedas', 'tidak pedas', 'tak berapa pedas', '不辣', 'காரமில்லாத', 'காரம் இல்லாத'],
+    '孩子', '小孩', '儿童', '小朋友', '孙子'],
+  spicy: ['spicy', 'hot and spicy', 'pedas', 'berapi', '辣', '香辣'],
+  mild: ['not spicy', 'no spicy', 'mild', 'tak pedas', 'tidak pedas', 'tak berapa pedas', '不辣'],
   light: ['light', 'healthy', 'healthier', 'small', 'not too heavy', 'diet', 'ringan', 'sihat', 'kurang kalori', '清淡',
-    '健康', '少吃', 'லேசான', 'ஆரோக்கிய'],
+    '健康', '少吃'],
   sharing: ['share', 'sharing', 'family', 'group', 'friends', 'party', 'ramai', 'keluarga', 'kongsi', 'geng', '分享', '家人',
-    '一家', '朋友', '大家', 'குடும்பம்', 'பகிர', 'நண்பர்கள்'],
-  value: ['cheap', 'cheapest', 'value', 'budget', 'affordable', 'murah', 'jimat', 'berpatutan', '便宜', '划算', '实惠', 'மலிவு'],
-  breakfast: ['breakfast', 'morning', 'sarapan', '早餐', 'காலை உணவு', 'காலை'],
+    '一家', '朋友', '大家'],
+  value: ['cheap', 'cheapest', 'value', 'budget', 'affordable', 'murah', 'jimat', 'berpatutan', '便宜', '划算', '实惠'],
+  breakfast: ['breakfast', 'morning', 'sarapan', '早餐'],
   popular: ['popular', 'best seller', 'bestseller', 'best', 'famous', 'favourite', 'favorite', 'terkenal', 'paling laris',
-    'laris', '最受欢迎', '招牌', '热卖', 'பிரபலமான'],
+    'laris', '最受欢迎', '招牌', '热卖'],
 }
 
 export const CATEGORY_WORDS: Partial<Record<CategoryId, string[]>> = {
   drinks: ['drink', 'drinks', 'beverage', 'beverages', 'something to drink', 'minuman', 'nak minum', 'air apa', '饮料', '喝的',
-    '饮品', 'பானம்', 'பானங்கள்', 'குடிக்க'],
-  desserts: ['dessert', 'desserts', 'sweet', 'sweets', 'something sweet', 'pencuci mulut', 'manis', 'pemanis', '甜点', '甜品',
-    'இனிப்பு', 'இனிப்புகள்'],
-  burgers: ['burger', 'burgers', '汉堡', 'பர்கர்', 'பர்கர்கள்'],
-  chicken: ['chicken', 'ayam', '鸡', '鸡肉', 'சிக்கன்', 'கோழி'],
-  sides: ['sides', 'side', 'snack', 'snacks', 'sampingan', 'snek', '小食', '小吃', 'பக்க உணவு', 'சிற்றுண்டி'],
-  breakfast: ['breakfast', 'sarapan', '早餐', 'காலை உணவு'],
-  mccafe: ['coffee', 'kopi', 'mccafe', 'mccafé', 'cafe', '咖啡', 'காபி'],
-  'happy-meal': ['happy meal', 'happy meals', '开心乐园餐', 'ஹேப்பி மீல்'],
+    '饮品'],
+  desserts: ['dessert', 'desserts', 'sweet', 'sweets', 'something sweet', 'pencuci mulut', 'manis', 'pemanis', '甜点', '甜品',],
+  burgers: ['burger', 'burgers', '汉堡'],
+  chicken: ['chicken', 'ayam', '鸡', '鸡肉'],
+  sides: ['sides', 'side', 'snack', 'snacks', 'sampingan', 'snek', '小食', '小吃'],
+  breakfast: ['breakfast', 'sarapan', '早餐'],
+  mccafe: ['coffee', 'kopi', 'mccafe', 'mccafé', 'cafe', '咖啡'],
+  'happy-meal': ['happy meal', 'happy meals', '开心乐园餐'],
   promos: ['deal', 'deals', 'promo', 'promos', 'promotion', 'promotions', 'offer', 'offers', 'discount', 'special',
-    'specials', 'promosi', 'tawaran', 'diskaun', 'potongan', '优惠', '促销', '特价', 'சலுகை', 'சலுகைகள்', 'தள்ளுபடி'],
+    'specials', 'promosi', 'tawaran', 'diskaun', 'potongan', '优惠', '促销', '特价'],
 }
 
 // ───────── Item configuration words ─────────
 export const SIZE_L = ['large', 'big size', 'bigger', 'upsize', 'upsized', 'upsize it', 'besar', 'saiz besar', 'large size',
-  '大份', '大杯', '大的', '加大', '大一点', 'பெரிய', 'பெரியது', 'லார்ஜ்']
-export const SIZE_M = ['medium', 'regular size', 'normal size', 'sederhana', 'saiz biasa', '中份', '中杯', 'நடுத்தர', 'மீடியம்']
+  '大份', '大杯', '大的', '加大', '大一点']
+export const SIZE_M = ['medium', 'regular size', 'normal size', 'sederhana', 'saiz biasa', '中份', '中杯']
 export const MEAL_WORDS = ['meal', 'meals', 'set', 'combo', 'value meal', 'mcvalue', 'mcvalue meal', 'with fries and drink',
-  '套餐', '套', 'மீல்', 'செட்', 'காம்போ']
+  '套餐', '套']
 export const ALACARTE_WORDS = ['ala carte', 'a la carte', 'alacarte', 'burger only', 'only the burger', 'just the burger',
-  'no meal', 'not a meal', 'burger je', 'burger sahaja', 'burger saja', 'burger jer', 'ala carte je', '单点', '单买', '只要汉堡', 'தனியாக', 'மட்டும்']
+  'no meal', 'not a meal', 'burger je', 'burger sahaja', 'burger saja', 'burger jer', 'ala carte je', '单点', '单买', '只要汉堡']
 
 export const FLAVOUR_WORDS: Record<string, string[]> = {
-  spicy: ['spicy', 'pedas', '辣', '辣味', 'ஸ்பைசி', 'காரமான', 'காரம்'],
-  regular: ['regular', 'original', 'biasa', 'ori', 'not spicy', 'tak pedas', '原味', '不辣', 'சாதாரண'],
-  chocolate: ['chocolate', 'choc', 'coklat', '巧克力', 'சாக்லேட்'],
-  strawberry: ['strawberry', 'strawberi', '草莓', 'ஸ்ட்ராபெரி'],
+  spicy: ['spicy', 'pedas', '辣', '辣味'],
+  regular: ['regular', 'original', 'biasa', 'ori', 'not spicy', 'tak pedas', '原味', '不辣'],
+  chocolate: ['chocolate', 'choc', 'coklat', '巧克力'],
+  strawberry: ['strawberry', 'strawberi', '草莓'],
 }
 
 const NEG_EN = ['no', 'without', 'hold the', 'minus', 'remove the', 'no need', "don't put", 'dont put', 'skip the', 'skip']
 const NEG_MS = ['tak nak', 'tk nak', 'x nak', 'xnak', 'takmo', 'tak mahu', 'tak mau', 'tanpa', 'tak payah', 'jangan', 'jgn',
   'tak letak', 'jangan letak', 'tak perlu', 'buang', 'tak pakai', 'xmo', 'tanak']
 const NEG_ZH = ['不要', '不加', '去', '免', '走', '别加', '不放', '去掉']
-const NEG_TA = ['வேண்டாம்', 'இல்லாமல்', 'வேணாம்']
 
 const INGREDIENTS: Record<string, string[]> = {
   'no-lettuce': ['lettuce', 'veg', 'vege', 'veggie', 'veggies', 'vegetable', 'vegetables', 'salad', 'greens', 'sayur', 'sayuran',
-    'daun salad', '生菜', '菜', '青菜', '蔬菜', 'லெட்டூஸ்', 'காய்கறி', 'இலை', 'சாலட்'],
-  'no-cheese': ['cheese', 'keju', 'cheez', '芝士', '起司', 'சீஸ்'],
-  'no-sauce': ['sauce', 'mayo', 'mayonnaise', 'sos', 'mayonis', '酱', '沙拉酱', '酱料', 'சாஸ்', 'மயோ'],
-  'no-onion': ['onion', 'onions', 'bawang', '洋葱', '葱', 'வெங்காயம்'],
-  'no-pickles': ['pickle', 'pickles', 'jeruk', 'timun', '酸黄瓜', 'ஊறுகாய்'],
-  'no-sambal': ['sambal', 'chilli', 'chili', 'cili', '参巴', '辣椒酱', 'சம்பல்'],
-  'no-ice': ['ice', 'ais', '冰', 'ஐஸ்'],
+    'daun salad', '生菜', '菜', '青菜', '蔬菜'],
+  'no-cheese': ['cheese', 'keju', 'cheez', '芝士', '起司'],
+  'no-sauce': ['sauce', 'mayo', 'mayonnaise', 'sos', 'mayonis', '酱', '沙拉酱', '酱料'],
+  'no-onion': ['onion', 'onions', 'bawang', '洋葱', '葱'],
+  'no-pickles': ['pickle', 'pickles', 'jeruk', 'timun', '酸黄瓜'],
+  'no-sambal': ['sambal', 'chilli', 'chili', 'cili', '参巴', '辣椒酱'],
+  'no-ice': ['ice', 'ais', '冰'],
 }
 
 export interface ModPattern {
@@ -173,7 +168,6 @@ export const MOD_PATTERNS: ModPattern[] = (() => {
     const phrases: string[] = []
     for (const w of words) {
       if (/[㐀-鿿]/.test(w)) NEG_ZH.forEach((n) => phrases.push(n + w))
-      else if (/[஀-௿]/.test(w)) NEG_TA.forEach((n) => { phrases.push(`${w} ${n}`); phrases.push(w + n) })
       else {
         NEG_EN.forEach((n) => phrases.push(`${n} ${w}`))
         NEG_MS.forEach((n) => { phrases.push(`${n} ${w}`); phrases.push(`${n} letak ${w}`); phrases.push(`${n} ada ${w}`) })
@@ -182,18 +176,18 @@ export const MOD_PATTERNS: ModPattern[] = (() => {
     out.push({ mod, phrases })
   }
   out.push({ mod: 'extra-cheese', phrases: ['extra cheese', 'more cheese', 'add cheese', 'double the cheese', 'tambah keju',
-    'lebih keju', 'tambah cheese', 'extra keju', '加芝士', '多芝士', '双份芝士', 'கூடுதல் சீஸ்', 'சீஸ் அதிகம்'] })
+    'lebih keju', 'tambah cheese', 'extra keju', '加芝士', '多芝士', '双份芝士'] })
   out.push({ mod: 'extra-sauce', phrases: ['extra sauce', 'more sauce', 'extra mayo', 'lebih sos', 'tambah sos', '多酱',
-    '加酱', 'கூடுதல் சாஸ்'] })
+    '加酱'] })
   out.push({ mod: 'less-ice', phrases: ['less ice', 'little ice', 'not too much ice', 'kurang ais', 'sikit ais', 'ais sikit',
-    'ais kurang', '少冰', '少一点冰', 'குறைந்த ஐஸ்', 'ஐஸ் குறைவாக', 'ஐஸ் கொஞ்சம்'] })
+    'ais kurang', '少冰', '少一点冰'] })
   return out
 })()
 
 /** Words that point at a kind of line, for "make the second burger…" style edits. */
 export const KIND_WORDS = {
-  burger: ['burger', 'burgers', '汉堡', '堡', 'பர்கர்'],
-  meal: ['meal', 'meals', 'set', '套餐', 'மீல்', 'செட்'],
-  drink: ['drink', 'drinks', 'air', 'minuman', '饮料', 'பானம்'],
-  chicken: ['chicken', 'ayam', '鸡', 'சிக்கன்'],
+  burger: ['burger', 'burgers', '汉堡', '堡'],
+  meal: ['meal', 'meals', 'set', '套餐'],
+  drink: ['drink', 'drinks', 'air', 'minuman', '饮料'],
+  chicken: ['chicken', 'ayam', '鸡'],
 }

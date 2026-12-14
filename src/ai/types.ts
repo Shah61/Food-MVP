@@ -85,6 +85,7 @@ export type ToolCall =
         title?: string
       }
     }
+  | { name: 'show_menu'; args: { category?: string } }
   | { name: 'show_combos'; args: { combos: ComboSuggestion[]; title?: string } }
   | { name: 'show_choices'; args: { options: ChoiceOption[] } }
   | { name: 'show_order_review'; args: Record<string, never> }
@@ -114,6 +115,7 @@ export type UIBlock =
       notes?: Record<string, string>
       title?: string
     }
+  | { type: 'menu'; category?: string }
   | { type: 'combos'; combos: ComboSuggestion[]; title?: string }
   | { type: 'changes'; changes: OrderChange[]; total: number; count: number; editingOrderId?: string }
   | { type: 'choices'; options: ChoiceOption[]; selected?: string; title?: string }

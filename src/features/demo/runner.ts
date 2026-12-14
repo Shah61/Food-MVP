@@ -1,6 +1,6 @@
 import type { UIBlock } from '@/ai/types'
 import { sleep } from '@/lib/id'
-import { orderService } from '@/services/localOrderService'
+import { orderService } from '@/services/remoteOrderService'
 import { useChat } from '@/store/chat'
 import { useCart } from '@/store/cart'
 import { ordersForSession, useOrders } from '@/store/orders'
@@ -14,7 +14,7 @@ export type Progress = { scenarioId: string; step: number; total: number; done: 
 let token = 0
 export const stopScenario = () => void token++
 
-const isWide = (ch: string) => /[　-鿿஀-௿]/.test(ch)
+const isWide = (ch: string) => /[　-鿿]/.test(ch)
 
 async function waitIdle(alive: () => boolean) {
   for (let i = 0; i < 300 && alive(); i++) {

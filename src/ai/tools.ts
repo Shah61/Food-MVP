@@ -55,7 +55,7 @@ export const TOOL_DECLARATIONS = [
   },
   {
     name: 'update_order_item',
-    description: 'Change an existing order line. Use `units` to change only some units of a line (e.g. "make the second burger large" on a line with quantity 2 → units: 1).',
+    description: 'Change an existing order line. Use `units` to change only some units of a line (e.g. "make the second burger large" on a line with quantity 2 → units: 1). To change how many the guest wants ("only one", "make it 3"), set patch.quantity to the new total and leave out units.',
     parameters: {
       type: 'OBJECT',
       properties: { lineId: S('Line id from the current order.'), units: N('Only change this many units.'), patch: { type: 'OBJECT', properties: patchProps } },
@@ -71,6 +71,12 @@ export const TOOL_DECLARATIONS = [
     name: 'clear_order',
     description: 'Empty the current (unpaid) order, e.g. when the guest wants to start over.',
     parameters: { type: 'OBJECT', properties: {} },
+  },
+  {
+    name: 'show_menu',
+    description:
+      'Show the whole menu: every dish on sale right now, grouped by category, with photos and live prices. Use it whenever the guest asks for the menu, the full menu, everything you have, or a whole category. Pass category to open that section first.',
+    parameters: { type: 'OBJECT', properties: { category: S('Optional category id from the menu, e.g. "burgers" or "drinks".') } },
   },
   {
     name: 'show_products',
@@ -140,7 +146,7 @@ function toJsonSchema(s: Schema): Schema {
 }
 
 /** Tools the LLM gets: food ordering only (no crew calls). Paid orders are final. */
-const LLM_TOOLS = new Set(['add_to_order', 'ask_item', 'update_order_item', 'remove_from_order', 'clear_order', 'show_products', 'show_order_review', 'submit_order', 'offer_deal', 'accept_deal', 'show_order_status'])
+const LLM_TOOLS = new Set(['add_to_order', 'ask_item', 'update_order_item', 'remove_from_order', 'clear_order', 'show_products', 'show_menu', 'show_order_review', 'submit_order', 'offer_deal', 'accept_deal', 'show_order_status'])
 
 /** The same tools in the OpenAI function-calling format used by OpenRouter. */
 export const OPENAI_TOOLS = TOOL_DECLARATIONS.filter((t) => LLM_TOOLS.has(t.name)).map((t) => ({

@@ -6,7 +6,6 @@ import { BrandMark } from '@/components/ui/primitives'
 import { cn } from '@/lib/cn'
 import { clock } from '@/lib/time'
 import { useClock } from '@/lib/clock'
-import { orderService } from '@/services/localOrderService'
 import type { Order, OrderStatus, StaffCall } from '@/services/orderTypes'
 import { useOrders } from '@/store/orders'
 import { applyDocumentSettings } from '@/store/settings'
@@ -15,6 +14,8 @@ import { KitchenBoard } from '@/features/kitchen/KitchenBoard'
 import { useOrderAlerts } from '@/features/kitchen/alerts'
 import { StaffCalls } from '@/features/kitchen/StaffCalls'
 import type { DemoCommand, DemoEvent } from './bridge'
+import { KitchenGate } from '@/features/kitchen/KitchenGate'
+import { useCatalogVersion } from '@/data/catalogSync'
 import type { Progress } from './runner'
 import { SCENARIOS } from './scenarios'
 import './demo.css'
@@ -27,7 +28,7 @@ const EXAMPLES: Record<string, { title: string; lang: string; line: string }> = 
   manglish: { title: 'Two burgers, one sentence', lang: 'Manglish', line: 'Quantities, a change to one burger and a drink swap, understood in a single message.' },
   kids: { title: 'Something for the kids', lang: 'English', line: 'Kid-friendly picks, Happy Meals and dessert, added in plain words.' },
   zh: { title: 'Ordering in Mandarin', lang: '中文', line: 'Mandarin from start to finish. The guest’s screen follows their language.' },
-  ta: { title: 'Ordering in Tamil', lang: 'தமிழ்', line: 'Tamil with English food names mixed in, the way people really talk.' },
+  mix: { title: 'English, BM and 中文 together', lang: 'Mixed', line: 'English, Malay and Mandarin in one chat. The AI follows whatever the guest writes.' },
   changes: { title: 'A change of mind', lang: 'English', line: 'A sold-out item, an add-on after sending, and a cancel that comes too late.' },
 }
 
@@ -226,7 +227,18 @@ function Popover({
  * small screen never resets an order.
  */
 export function SplitDemo() {
+  return (
+    <KitchenGate title="Live demo">
+      <SplitDemoScreen />
+    </KitchenGate>
+  )
+}
+
+function SplitDemoScreen() {
+  useCatalogVersion()
   const phone = useRef<HTMLIFrameElement>(null)
+  /** Guest visits started on this demo's phone: the demo kitchen shows only their orders. */
+  const [sessions, setSessions] = useState<string[]>([])
   const [params, setParams] = useSearchParams()
   const [table, setTable] = useState('12')
   const [view, setView] = useState<'guest' | 'kitchen'>('guest')
@@ -236,7 +248,7 @@ export function SplitDemo() {
   const [ready, setReady] = useState(false)
   const [menu, setMenu] = useState<'examples' | 'more' | null>(null)
   const [aiFailArmed, setAiFailArmed] = useState(false)
-  const failSubmit = useOrders((s) => !!s.failNextSubmit)
+  const [failSubmit, setFailSubmit] = useState(false)
   const autoplay = useRef(params.get('play'))
   const examplesBtn = useRef<HTMLButtonElement>(null)
   const moreBtn = useRef<HTMLButtonElement>(null)
@@ -244,11 +256,13 @@ export function SplitDemo() {
 
   // The kitchen shows live orders only, not the sample tickets the full display starts with.
   const all = useOrders((s) => s.orders)
-  const live = useMemo(() => all.filter((o) => o.sessionId !== 'seed'), [all])
-  const staffCalls = useOrders((s) => s.staffCalls)
+  const live = useMemo(() => all.filter((o) => sessions.includes(o.sessionId)), [all, sessions])
+  const allCalls = useOrders((s) => s.staffCalls)
+  const staffCalls = useMemo(() => allCalls.filter((c) => c.sessionId && sessions.includes(c.sessionId)), [allCalls, sessions])
   const openCalls = useMemo(() => staffCalls.filter((c) => !c.acknowledged), [staffCalls])
   const { shown, chips, finish } = useOrderFlow(live, staffCalls, !reduce)
-  const flash = useOrderAlerts(shown, { notices: false })
+  const loaded = useOrders((s) => s.loaded)
+  const flash = useOrderAlerts(shown, { notices: false, loaded })
 
   const send = (cmd: Cmd) => phone.current?.contentWindow?.postMessage({ source: 'mcd-demo', ...cmd } as DemoCommand, window.location.origin)
 
@@ -268,8 +282,9 @@ export function SplitDemo() {
   }
   const startOver = () => {
     send({ type: 'stop' })
-    orderService.reset(true)
     send({ type: 'restart' })
+    send({ type: 'failSubmit', on: false })
+    setFailSubmit(false)
     setActive(null)
     setProgress(null)
     setMenu(null)
@@ -295,7 +310,9 @@ export function SplitDemo() {
       if (e.origin !== window.location.origin || e.source !== phone.current?.contentWindow) return
       const ev = e.data as DemoEvent
       if (ev?.source !== 'mcd-customer') return
+      if (ev.type === 'session') setSessions((s) => (s.includes(ev.sessionId) ? s : [...s, ev.sessionId]))
       if (ev.type === 'ready') {
+        setSessions((s) => (s.includes(ev.sessionId) ? s : [...s, ev.sessionId]))
         setReady(true)
         sendZoom()
         if (autoplay.current) {
@@ -473,7 +490,10 @@ export function SplitDemo() {
                 {aiFailArmed ? 'The next AI reply will fail' : 'Make the next AI reply fail'}
                 {aiFailArmed && <Check className="size-4 text-green" />}
               </button>
-              <button type="button" className="dm-pop-row" aria-pressed={failSubmit} onClick={() => orderService.setFailNextSubmit(!failSubmit)}>
+              <button type="button" className="dm-pop-row" aria-pressed={failSubmit} onClick={() => {
+                  send({ type: 'failSubmit', on: !failSubmit })
+                  setFailSubmit(!failSubmit)
+                }}>
                 {failSubmit ? 'The next order will fail to send' : 'Make the next order fail to send'}
                 {failSubmit && <Check className="size-4 text-green" />}
               </button>

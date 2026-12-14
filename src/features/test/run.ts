@@ -122,6 +122,7 @@ function snapshot(from: number): Snapshot {
     lastReply: [...replies].reverse().find((m) => m.text.trim())?.text ?? '',
     stage,
     productsShown: blocks.flatMap((b) => (b.type === 'products' ? b.productIds : [])),
+    menuShown: blocks.some((b) => b.type === 'menu'),
     staffCalled: blocks.some((b) => b.type === 'staff'),
     errors: blocks.filter((b) => b.type === 'error').length,
     dealOffers: blocks.flatMap((b) => (b.type === 'deal' ? [{ dealId: b.dealId, state: b.state }] : [])),
@@ -185,9 +186,12 @@ export async function runTests(ids: string[], onUpdate: (s: RunState) => void) {
     if (!alive()) break
     state.current = c.id
     emit()
-    state.results.push(await runCase(c, alive))
+    const result = await runCase(c, alive)
+    if (!alive()) return // a newer run took over (or Stop was pressed): it reports instead
+    state.results.push(result)
     emit()
   }
+  if (!alive()) return
   state.running = false
   state.current = undefined
   emit()

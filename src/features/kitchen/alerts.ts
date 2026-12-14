@@ -7,11 +7,19 @@ import { toast } from '@/store/toasts'
  * Watches the order stream for arrivals, edits and cancellations: the ticket glows,
  * and (optionally) a chime and a notice. Returns when each ticket last changed.
  */
-export function useOrderAlerts(orders: Order[], { sound = false, notices = true }: { sound?: boolean; notices?: boolean } = {}) {
+export function useOrderAlerts(
+  orders: Order[],
+  { sound = false, notices = true, loaded = true }: { sound?: boolean; notices?: boolean; loaded?: boolean } = {},
+) {
   const seen = useRef<Map<string, { status: OrderStatus; amendments: number }> | null>(null)
   const [flash, setFlash] = useState<Record<string, number>>({})
 
   useEffect(() => {
+    // Until the board has loaded once (and again after a reconnect resets it), nothing is "new".
+    if (!loaded) {
+      seen.current = null
+      return
+    }
     const prev = seen.current
     seen.current = new Map(orders.map((o) => [o.id, { status: o.status, amendments: o.amendments.length }]))
     if (!prev) return // first paint: no alerts for existing orders
@@ -36,7 +44,7 @@ export function useOrderAlerts(orders: Order[], { sound = false, notices = true 
       const at = Date.now()
       setFlash((f) => ({ ...f, ...Object.fromEntries(flashes.map((id) => [id, at])) }))
     }
-  }, [orders, sound, notices])
+  }, [orders, sound, notices, loaded])
 
   return flash
 }

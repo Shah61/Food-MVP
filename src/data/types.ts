@@ -1,20 +1,12 @@
 // Core domain types shared by the customer app, the AI layer and the kitchen.
 
-export type Lang = 'en' | 'ms' | 'zh' | 'ta'
-export const LANGS: Lang[] = ['en', 'ms', 'zh', 'ta']
+export type Lang = 'en' | 'ms' | 'zh'
+export const LANGS: Lang[] = ['en', 'ms', 'zh']
 
 export type Localized = Record<Lang, string>
 
-export type CategoryId =
-  | 'promos'
-  | 'burgers'
-  | 'chicken'
-  | 'breakfast'
-  | 'happy-meal'
-  | 'sides'
-  | 'desserts'
-  | 'drinks'
-  | 'mccafe'
+/** Category ids are created by the restaurant in the admin. */
+export type CategoryId = string
 
 export type Tag =
   | 'bestseller'
@@ -39,6 +31,8 @@ export interface Modifier {
   kitchen: string
   price?: number
   kind: 'remove' | 'extra' | 'drink'
+  sort?: number
+  active?: boolean
 }
 
 export interface MealConfig {
@@ -77,17 +71,54 @@ export interface Product {
   /** Words customers use for this item in any language. Lowercase. */
   aliases: string[]
   kcal?: number
+  /** Derived: status is sold_out, or tracked stock reached 0. */
   soldOut?: boolean
+  /** Set by the restaurant: available, unavailable (hidden from guests) or sold out. */
+  status?: ProductStatus
+  /** Portions left when stock is tracked; null or undefined means not tracked. */
+  stock?: number | null
+  /** Derived: unavailable or archived, so guests and the AI never see it. */
+  hidden?: boolean
+  /** Deleted in the admin; kept so old orders still show its name. */
+  archived?: boolean
+  /** Extra charge when this item is picked as a meal's drink or side. */
+  mealUpcharge?: number
+  sort?: number
   /** Contents of a promo bundle, for display. */
   bundle?: string[]
   /** Price before promo, to show savings. */
   wasPrice?: number
 }
 
+export type ProductStatus = 'available' | 'unavailable' | 'sold_out'
+
+/** Line icons a category can show (drawn by each app; no emoji anywhere). */
+export const CATEGORY_ICONS = ['general', 'deals', 'burger', 'chicken', 'kids', 'breakfast', 'sides', 'dessert', 'drink', 'coffee', 'rice', 'salad', 'sandwich', 'pizza', 'fish', 'bakery'] as const
+export type CategoryIconKey = (typeof CATEGORY_ICONS)[number]
+
 export interface Category {
   id: CategoryId
   label: Localized
-  emoji: string
+  icon: CategoryIconKey
+  sort?: number
+  active?: boolean
+}
+
+export interface Restaurant {
+  name: string
+  branch: string
+  /** Minutes the kitchen usually needs. */
+  baseEtaMinutes: number
+}
+
+/** Everything the guest app, kitchen and AI need about the menu, as served by the backend. */
+export interface CatalogData {
+  version: number
+  restaurant: Restaurant
+  categories: Category[]
+  modifiers: Modifier[]
+  products: Product[]
+  deals: Deal[]
 }
 
 export type LineMode = 'alacarte' | 'meal'
@@ -106,6 +137,8 @@ export interface LineItem {
   flavour?: string
   modifiers: string[]
   note?: string
+  /** Price per unit when the order was placed (set by the server on submitted orders only). */
+  unitPrice?: number
 }
 
 /**
@@ -134,6 +167,8 @@ export interface Deal {
   image: string
   /** Made-up demo deal, not a real promotion. */
   demo?: boolean
+  active?: boolean
+  sort?: number
 }
 
 /** A deal the guest said yes to, tied to the cart lines it covers. */

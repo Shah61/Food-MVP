@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { ArrowUp, Check, ChefHat, Plus } from 'lucide-react'
+import { ArrowUp, Check, ChefHat, Plus, RefreshCw, X } from 'lucide-react'
 import { BrandMark, FoodImage, Price } from '@/components/ui/primitives'
 import { say } from '@/ai/copy'
-import { getProduct } from '@/data/menu'
+import { seedProduct as getProduct } from '@/data/seedMenu'
 import type { Lang, LineItem } from '@/data/types'
 import { LANG_META, translate } from '@/i18n/strings'
 import { cn } from '@/lib/cn'
@@ -57,11 +57,11 @@ function useScenes(): Scene[] {
         lines: [meal('big-mac', { drinkId: 'iced-milo', lineId: 'h3' }), buildLine({ productId: 'apple-pie', lineId: 'h4' })],
       },
       {
-        lang: 'ta',
-        user: 'எனக்கு இரண்டு ஸ்பைசி ஆயம் கோரெங் மீல் வேண்டும்',
-        reply: say('ta', 'added', '2× Ayam Goreng McD (2pc) Meal · Spicy'),
+        lang: 'ms',
+        user: 'Boss, nak dua Ayam Goreng set spicy, 饮料要 Milo ya',
+        reply: say('ms', 'added', '2× Ayam Goreng McD (2pc) Set · Pedas (Iced Milo)'),
         number: 'A120',
-        lines: [meal('ayam-goreng', { quantity: 2, flavour: 'spicy', lineId: 'h5' })],
+        lines: [meal('ayam-goreng', { quantity: 2, flavour: 'spicy', drinkId: 'iced-milo', lineId: 'h5' })],
       },
     ],
     [],
@@ -403,8 +403,8 @@ function MiniTicket({ scene, fresh }: { scene: Scene; fresh: boolean }) {
                   {k.title} <span className="text-[0.52rem] font-extrabold tracking-wider text-ink-2">{k.badges.join(' · ')}</span>
                 </p>
                 {k.details.map((d, i) => (
-                  <p key={i} className={cn('text-[0.58rem]', TONE[d.tone])}>
-                    {d.tone === 'remove' ? '✕ ' : d.tone === 'swap' ? '↻ ' : '· '}
+                  <p key={i} className={cn('flex items-center gap-0.5 text-[0.58rem]', TONE[d.tone])}>
+                    {d.tone === 'remove' ? <X aria-hidden className="size-2.5 shrink-0" strokeWidth={3} /> : d.tone === 'swap' ? <RefreshCw aria-hidden className="size-2 shrink-0" strokeWidth={3} /> : <span aria-hidden>·</span>}
                     {d.text}
                   </p>
                 ))}

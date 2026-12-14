@@ -32,12 +32,12 @@ function Eyebrow({ p, note }: { p: Product; note?: string }) {
   const lang = useSettings((s) => s.lang)
   const t = useT()
   const spicy = p.tags.includes('spicy') && p.category !== 'breakfast'
-  const popular = lang === 'zh' ? '人气' : lang === 'ms' ? 'Laris' : lang === 'ta' ? 'பிரபலம்' : 'Popular'
+  const popular = lang === 'zh' ? '人气' : lang === 'ms' ? 'Laris' : 'Popular'
   const label = note ?? (p.wasPrice ? t('card.save', { amount: `RM${(p.wasPrice - p.price).toFixed(2)}` }) : p.tags.includes('bestseller') ? popular : null)
   if (!label && !spicy) return null
   return (
     <p className="mb-1 flex items-center gap-1.5 text-[0.78rem] font-semibold uppercase tracking-[0.08em] text-red">
-      {spicy && <Flame className="size-3.5" aria-label={lang === 'zh' ? '辣' : lang === 'ms' ? 'Pedas' : lang === 'ta' ? 'காரம்' : 'Spicy'} />}
+      {spicy && <Flame className="size-3.5" aria-label={lang === 'zh' ? '辣' : lang === 'ms' ? 'Pedas' : 'Spicy'} />}
       {label}
     </p>
   )

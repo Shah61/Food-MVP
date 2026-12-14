@@ -40,7 +40,7 @@
   --color-gold-deep: #e3a008;
 
   --font-display: 'Bricolage Grotesque Variable', 'Figtree Variable', ui-sans-serif, system-ui, sans-serif;
-  --font-sans: 'Figtree Variable', 'Noto Sans Tamil Variable', ui-sans-serif, system-ui, -apple-system, 'PingFang SC',
+  --font-sans: 'Figtree Variable', ui-sans-serif, system-ui, -apple-system, 'PingFang SC',
     'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
   --font-mono: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
 
@@ -101,12 +101,6 @@ html {
 }
 html[data-text='large'] {
   font-size: calc(20px * var(--embed-zoom, 1));
-}
-html[lang='ta'] {
-  font-size: calc(16px * var(--embed-zoom, 1));
-}
-html[lang='ta'][data-text='large'] {
-  font-size: calc(19px * var(--embed-zoom, 1));
 }
 
 body {
