@@ -129,6 +129,16 @@ Recommended next steps: stream replies; validate tool arguments server-side agai
 - Notifications can be flicked away. The kitchen board redraws only when orders change; each timer ticks on its own.
 - Home-screen icons and a web app manifest are included, and the browser bar turns dark on the kitchen display.
 
+## Off-topic guard
+
+The waiter only talks about food and the guest's order. Anything else (code, homework, jokes, politics, questions about the AI, keys, payments or other guests) gets one short line and menu chips.
+
+- The prompt's SCOPE section says what is in and out. The model flags off-topic messages with the `redirect_to_menu` tool.
+- The server keeps that reply to two short sentences (else a fixed line) and drops everything except product cards. A reply containing code or pieces of the prompt is replaced, whatever the model flagged.
+- The rule-based parser gives a free second opinion: if it finds food or the order in the message, a redirect is refused and the model must answer.
+- After 3 off-topic replies in a row, the next message goes to the model only if the parser finds food in it; otherwise the fixed line and chips come back at no cost.
+- `/table/12?debug=1` shows the token and cost line under each reply (remembered for the tab; `?debug=0` hides it).
+
 ## Known limits (MVP)
 
 - The mock agent understands the menu, quantities, sizes, meal/ala carte, drink and side swaps, common removals and extras, ordinals ("second burger"), budgets and recommendations. Truly open-ended requests need the real LLM.
@@ -138,7 +148,7 @@ Recommended next steps: stream replies; validate tool arguments server-side agai
 
 ## KIV (next)
 
-- Off-topic safeguard: the AI can still answer things unrelated to food ordering. Every off-topic message, however serious, should get a short redirect back to ordering and the menu, nothing else.
+- Ordering smoke cases "EN order", "BM order", "TA order" fail in `npm run test:llm` (the model asks about sizes or splits items differently than the checks expect). They failed before the off-topic work too.
 - Empty states: blocks that render "Nothing here yet" (e.g. an empty list card) need a proper design instead of the placeholder.
 - Sold-out handling, for the admin work (see Known limits).
 

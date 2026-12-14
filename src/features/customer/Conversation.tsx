@@ -6,7 +6,7 @@ import { clock } from '@/lib/time'
 import { useChat } from '@/store/chat'
 import { useT } from '@/store/settings'
 import { BlockView } from './blocks/Blocks'
-import { HANDS_FREE } from '@/lib/mode'
+import { DEBUG, HANDS_FREE } from '@/lib/mode'
 
 // Messages created after the page loaded get the "typing" reveal; history doesn't.
 const bootTime = Date.now()
@@ -91,7 +91,7 @@ function AssistantMessage({ m, active }: { m: ChatMessage; active: boolean }) {
           <BlockView block={b} message={m} active={active} />
         </div>
       ))}
-      {m.usage && <UsageLine u={m.usage} />}
+      {DEBUG && m.usage && <UsageLine u={m.usage} />}
     </div>
   )
 }

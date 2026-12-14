@@ -1,5 +1,5 @@
-import { PRODUCTS, PRODUCT_MAP } from '@/data/menu'
-import type { CategoryId, LineMode, Size } from '@/data/types'
+import { PRODUCTS, PRODUCT_MAP } from '../../data/menu'
+import type { CategoryId, LineMode, Size } from '../../data/types'
 import {
   ALACARTE_WORDS,
   CATEGORY_WORDS,

@@ -28,6 +28,12 @@ const R = {
     zh: () => '不好意思，我没太听懂。您可以说出餐点名字、问“有什么好吃的？”，或点下面的选项：',
     ta: () => 'மன்னிக்கவும், சரியாகப் புரியவில்லை. உணவின் பெயரைச் சொல்லுங்கள், அல்லது கீழே உள்ளவற்றைத் தட்டுங்கள்:',
   },
+  offTopic: {
+    en: () => 'I can only help with food and your order here. How about one of these?',
+    ms: () => 'Saya cuma boleh bantu pasal makanan dan pesanan anda. Nak cuba salah satu ni?',
+    zh: () => '我只能帮您点餐哦。要不要看看这些？',
+    ta: () => 'நான் உணவு மற்றும் உங்கள் ஆர்டருக்கு மட்டுமே உதவ முடியும். இவற்றில் ஒன்றைப் பாருங்களா?',
+  },
   thanks: {
     en: () => "You're welcome! Anything else I can get for you?",
     ms: () => 'Sama-sama! Ada apa-apa lagi?',
@@ -481,6 +487,9 @@ const S = {
 export function chips(lang: Lang, keys: (keyof typeof S)[]): Suggestion[] {
   return keys.map((k) => ({ label: S[k][lang][0], say: S[k][lang][1] }))
 }
+
+/** The way back to food after an off-topic message. */
+export const menuChips = (lang: Lang) => chips(lang, ['popular', 'under20', 'kids', 'drinks', 'deals'])
 
 const ORD: Record<Lang, string[]> = {
   en: ['', 'first', 'second', 'third', 'fourth', 'fifth'],
