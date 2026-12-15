@@ -52,6 +52,7 @@ export function TestPanel({ spec }: { spec: string }) {
           </ul>
         </>
       )}
+      {state?.error && <p className="mt-2 leading-snug text-gold">{state.error}</p>}
       {state?.current && <p className="mt-1 animate-pulse text-cream/60">▸ {state.current}</p>}
     </div>
   )

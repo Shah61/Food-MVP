@@ -6,6 +6,7 @@ import { CategoryIcon } from '@/components/ui/CategoryIcon'
 import { cn } from '@/lib/cn'
 import { useSettings } from '@/store/settings'
 import { CompactCard } from './ProductCards'
+import { ScrollRow } from '@/components/ui/ScrollRow'
 
 /**
  * The whole menu inside the chat: every dish on sale, live from the database,
@@ -31,7 +32,7 @@ export function MenuView({ block }: { block: { category?: string } }) {
 
   return (
     <div data-menu-block className="-mx-4">
-      <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 pb-3" role="tablist" aria-label={`Menu, ${total} items`}>
+      <ScrollRow className="no-scrollbar flex gap-2 overflow-x-auto px-4 pb-3" role="tablist" aria-label={`Menu, ${total} items`}>
         {cats.map((c) => (
           <button
             key={c.id}
@@ -50,7 +51,7 @@ export function MenuView({ block }: { block: { category?: string } }) {
             <span className={cn('font-mono text-[0.8rem]', cat === c.id ? 'text-cream/60' : 'text-muted')}>{productsIn(c.id).length}</span>
           </button>
         ))}
-      </div>
+      </ScrollRow>
       <div className="guest-product-grid grid grid-cols-2 gap-2.5 px-4" role="tabpanel">
         {items.map((p) => (
           <CompactCard key={p.id} productId={p.id} preset={p.meal && !p.meal.only && (cat === 'burgers' || cat === 'chicken') ? { mode: 'meal' } : {}} />

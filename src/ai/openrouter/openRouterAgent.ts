@@ -28,9 +28,12 @@ function describeBlocks(m: ChatMessage): string {
   for (const b of m.blocks) {
     if (b.type === 'products') notes.push(`showed cards: ${b.productIds.join(', ')}`)
     if (b.type === 'menu') notes.push(`showed the full menu${b.category ? ` (opened at ${b.category})` : ''}`)
-    if (b.type === 'choices') notes.push(`offered buttons: ${b.options.map((o) => o.label).join(' / ')}${b.selected ? ' (answered)' : ''}`)
+    if (b.type === 'choices' && b.options[0]?.id.startsWith('w_')) notes.push(`asked which item they mean: ${b.options.map((o) => o.label).join(' / ')}${b.selected ? ' (answered)' : ''}; nothing changed`)
+    else if (b.type === 'choices') notes.push(`offered buttons: ${b.title ? `[${b.title}${b.selected ? '' : ', not in the order until answered'}] ` : ''}${b.options.map((o) => o.label).join(' / ')}${b.selected ? ' (answered)' : ''}`)
     if (b.type === 'review') notes.push(b.submittedOrderId ? 'order review (sent)' : 'showed order review')
-    if (b.type === 'changes') notes.push(`order now: ${b.changes.map((c) => `${c.kind} ${c.qty}× ${lineTitle(c.line)}`).join('; ')}`)
+    if (b.type === 'changes') notes.push(`order now: ${b.changes.map((c) => `${c.kind} ${c.qty}× ${lineTitle(c.line)} (${c.line.id})`).join('; ')}`)
+    // Product ids and options, so a later "ok, add them" adds exactly what the card showed.
+    if (b.type === 'combos') for (const c of b.combos) notes.push(`suggested plan: ${c.items.map((i) => `${i.quantity ?? 1}× ${i.productId} (${(['mode', 'size', 'drinkId', 'sideId', 'flavour'] as const).flatMap((k) => (i[k] ? [`${k}=${i[k]}`] : [])).join(' ')})`).join('; ')} = RM${c.total.toFixed(2)}, not added`)
     if (b.type === 'tracker') notes.push('showed order status')
     if (b.type === 'deal') notes.push(`deal ${b.dealId} save RM${b.saving.toFixed(2)}: ${b.state === 'offer' ? 'offered, no answer yet' : b.state}`)
   }
@@ -92,6 +95,26 @@ function normalise(name: string, rawArgs: unknown): ToolCall | null {
     case 'offer_deal':
     case 'accept_deal':
       return typeof args.dealId === 'string' && args.dealId ? { name, args: { dealId: args.dealId.slice(0, 60) } } : null
+    case 'ask_which': {
+      const options: ChoiceOption[] = (Array.isArray(args.options) ? args.options : [])
+        .map(obj)
+        .filter((o) => typeof o.label === 'string' && o.label)
+        .slice(0, 4)
+        .map((o, i) => ({ id: `${uid('w_')}:${i}`, label: String(o.label), say: String(o.label) }))
+      return options.length > 1 ? { name, args: { options } } : null
+    }
+    case 'undo_last_change':
+      return { name, args: {} }
+    case 'show_combos': {
+      const combos = (Array.isArray(args.combos) ? args.combos : []).map(obj).flatMap((c) => {
+        const items = (Array.isArray(c.items) ? c.items : [])
+          .map(obj)
+          .filter((i) => typeof i.productId === 'string' && !!PRODUCT_MAP[i.productId])
+          .map((i) => ({ ...(i as object), productId: String(i.productId), quantity: Math.min(20, Math.max(1, Math.round(Number(i.quantity) || 1))) }))
+        return items.length && typeof c.total === 'number' ? [{ id: uid('k_'), title: String(c.title ?? ''), items, total: c.total }] : []
+      })
+      return combos.length ? { name, args: { combos, title: typeof args.title === 'string' ? args.title : undefined } } : null
+    }
     case 'redirect_to_menu':
       return null // becomes the offTopic flag and menu chips, see respond()
     default:
@@ -128,6 +151,7 @@ export class OpenRouterAgent implements OrderingAgent {
           cart: { lines: ctx.cart.lines, editingOrderId: ctx.cart.editingOrderId, deals: ctx.cart.deals, declinedDeals: ctx.cart.declinedDeals, openOffers: ctx.cart.openOffers },
           orders: ctx.orders.slice(0, 5).map((o) => ({ id: o.id, number: o.number, status: o.status, lines: o.lines, payment: o.payment })),
           awaitingPayment: ctx.awaitingPayment,
+          undo: ctx.undo,
         },
       }),
     })

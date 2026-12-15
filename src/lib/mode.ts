@@ -5,9 +5,12 @@
  */
 export const HANDS_FREE = import.meta.env.VITE_AI_PROVIDER === 'openrouter'
 
-/** `?debug=1` shows prototype internals such as the token and cost meter; `?debug=0` hides them. Remembered for this tab. */
+/**
+ * `?debug=1` shows prototype internals such as the token and cost meter; `?debug=0` hides them. Remembered for this tab.
+ * Only on a developer's computer: the production build has no debug mode at all.
+ */
 export const DEBUG = (() => {
-  if (typeof window === 'undefined') return false
+  if (!import.meta.env.DEV || typeof window === 'undefined') return false
   try {
     const q = new URLSearchParams(window.location.search).get('debug')
     if (q !== null) sessionStorage.setItem('debug', q)

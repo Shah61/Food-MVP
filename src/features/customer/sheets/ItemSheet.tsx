@@ -11,6 +11,7 @@ import { useSettings, useT } from '@/store/settings'
 import { useUi } from '@/store/ui'
 import { toast } from '@/store/toasts'
 import { addFromUi } from '../cartActions'
+import { ScrollRow } from '@/components/ui/ScrollRow'
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -192,7 +193,7 @@ export function ItemSheet() {
           {line.mode === 'meal' && p.meal && (
             <>
               <Section title={t('item.drink')}>
-                <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 pb-1">
+                <ScrollRow outerClassName="-mx-5" className="no-scrollbar flex gap-2 overflow-x-auto px-5 pb-1">
                   {p.meal.drinkChoices.map((d) => (
                     <Tile
                       key={d}
@@ -203,7 +204,7 @@ export function ItemSheet() {
                       onClick={() => set({ drinkId: d })}
                     />
                   ))}
-                </div>
+                </ScrollRow>
               </Section>
               {p.meal.sideChoices.length > 1 && (
                 <Section title={t('item.side')}>

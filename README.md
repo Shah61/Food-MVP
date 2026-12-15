@@ -36,7 +36,7 @@ Other scripts: `npm run build`, `npm run typecheck`, `npm run test:agent` (print
 
 For each message the backend builds the prompt from the **live** menu (only items on sale, with prices and portions left). It then checks every action the model takes against the database before the guest's order changes. The model therefore can't invent items or prices, add sold-out items, or add more than is in stock. In real-AI mode the flow is: AI builds the order → guest confirms → mock payment (DuitNow QR / card / e-wallet, nothing charged) → kitchen. In offline mode it's "Send to kitchen", pay at the counter.
 
-`?test=all` on a table page (e.g. `/table/1?test=all`) runs 35 real-AI guest conversations through the real screen and shows pass/fail and cost (about US$0.02 a run). Cases live in `src/features/test/cases.ts`. `VITE_SHOW_AI_USAGE=true` shows tokens and cost under each AI reply while you test; keep it off for demos.
+**Local testing only (`npm run dev`):** `?test=all` on a table page (e.g. `http://localhost:5188/table/1?test=all`) runs the real-AI guest conversations through the real screen and shows pass/fail and cost. Cases live in `src/features/test/`. It refuses to start unless the backend reports a local test database (see `food-ordering-admin/TESTING.md`). `VITE_SHOW_AI_USAGE=true` shows tokens and cost under each AI reply. The test runner, `?debug` and the cost meter are left out of production builds completely, so none of them work on the live site.
 
 ## Architecture
 
@@ -100,7 +100,7 @@ The waiter only talks about food and the guest's order. Anything else (code, hom
 - The backend (`food-ordering-admin/backend`) keeps that reply to two short sentences (else a fixed line) and drops everything except product cards. A reply containing code or pieces of the prompt is replaced, whatever the model flagged.
 - The rule-based parser gives a free second opinion: if it finds food or the order in the message, a redirect is refused and the model must answer.
 - After 3 off-topic replies in a row, the next message goes to the model only if the parser finds food in it; otherwise the fixed line and chips come back at no cost.
-- `/table/12?debug=1` shows the token and cost line under each reply (remembered for the tab; `?debug=0` hides it).
+- On your own computer (`npm run dev`), `/table/12?debug=1` shows the token and cost line under each reply (remembered for the tab; `?debug=0` hides it). Not available on the live site.
 
 ## Known limits (MVP)
 

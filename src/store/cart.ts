@@ -27,6 +27,8 @@ interface CartState extends CartSnapshot {
   declineDeal: (deal: AppliedDeal) => void
   /** Bumps on every change so the tray can animate. */
   version: number
+  /** One reference per checkout: a retried send of the same order never makes a second one. */
+  orderRef: string
   add: (args: AddItemArgs) => OrderChange
   update: (lineId: string, patch: LinePatch, units?: number) => OrderChange | null
   remove: (lineId: string, qty?: number) => OrderChange | null
@@ -47,6 +49,7 @@ export const useCart = create<CartState>()(
       note: '',
       aliases: {},
       version: 0,
+      orderRef: uid('ref_'),
       deals: [],
       declinedDeals: [],
 
@@ -87,7 +90,11 @@ export const useCart = create<CartState>()(
         let change: OrderChange
         // A new quantity is about the whole line ("make it one"): never split the line for it,
         // or the guest keeps the old units alongside the changed ones.
-        if (units && units < original.qty && patch.quantity == null) {
+        // "Take one of the two off": a quantity of 0 for some units removes just those units.
+        if (units && units < original.qty && patch.quantity === 0) {
+          lines[idx] = { ...original, qty: original.qty - units }
+          change = { kind: 'removed', line: { ...original, qty: units }, qty: units }
+        } else if (units && units < original.qty && patch.quantity == null) {
           lines[idx] = { ...original, qty: original.qty - units }
           const split = applyPatch({ ...original, id: uid('l_'), qty: units }, patch)
           lines.splice(idx + 1, 0, split)
@@ -162,7 +169,7 @@ export const useCart = create<CartState>()(
         }),
 
       finishEdit: () =>
-        set({ lines: [], deals: [], declinedDeals: [], note: '', editingOrderId: undefined, editingBaseline: undefined, editingBaseNote: undefined, aliases: {}, version: get().version + 1 }),
+        set({ lines: [], deals: [], declinedDeals: [], note: '', editingOrderId: undefined, editingBaseline: undefined, editingBaseNote: undefined, aliases: {}, version: get().version + 1, orderRef: uid('ref_') }),
 
       snapshot: () => {
         const { lines, note, editingOrderId, editingBaseline, editingBaseNote } = get()
@@ -183,6 +190,7 @@ export const useCart = create<CartState>()(
         aliases: s.aliases,
         deals: s.deals,
         declinedDeals: s.declinedDeals,
+        orderRef: s.orderRef,
       }),
     },
   ),
@@ -201,3 +209,7 @@ export function editHasChanges(s: CartSnapshot) {
     return !b || b.qty !== l.qty || !sameConfig(b, l)
   })
 }
+
+// A dev-server hot update re-runs this file and would leave two copies of this saved store, each writing
+// over the other's save (the demo page lost chat messages this way). Reload the page instead.
+if (import.meta.hot) import.meta.hot.accept(() => window.location.reload())

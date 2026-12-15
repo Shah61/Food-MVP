@@ -178,6 +178,7 @@ export class RemoteOrderService implements OrderService {
           lang: draft.lang,
           payment: draft.payment ? { method: draft.payment.method } : undefined,
           deals: (draft.deals ?? []).map((d) => ({ dealId: d.dealId, lineIds: d.lineIds })),
+          clientRef: draft.clientRef,
           expectedTotal: orderTotal(draft.lines, (draft.deals ?? []).map((d) => ({ dealId: d.dealId, lineIds: d.lineIds }))),
         },
       })

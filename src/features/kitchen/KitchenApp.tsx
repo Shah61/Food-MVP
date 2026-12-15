@@ -19,6 +19,7 @@ import { useCatalogVersion } from '@/data/catalogSync'
 import { COLUMNS, KitchenBoard, columnOf, groupByColumn } from './KitchenBoard'
 import { COLUMN_META } from './Ticket'
 import { StaffCalls } from './StaffCalls'
+import { ScrollRow } from '@/components/ui/ScrollRow'
 
 // Live time labels subscribe to the clock themselves, so the board (and every
 // ticket on it) only re-renders when orders actually change.
@@ -179,7 +180,7 @@ function KitchenBoardScreen() {
       {/* All day: what's still to make, across every open ticket */}
       <footer className="flex shrink-0 items-center gap-4 border-t border-sand-300 bg-sand-50 px-4 py-2.5">
         <span className="shrink-0 text-[0.72rem] font-semibold uppercase tracking-[0.14em] text-muted">All day</span>
-        <div className="no-scrollbar flex gap-4 overflow-x-auto">
+        <ScrollRow outerClassName="min-w-0" className="no-scrollbar flex gap-4 overflow-x-auto">
           {counts.length === 0 && <span className="text-[0.88rem] text-muted">Nothing to make</span>}
           {counts.map(([id, n]) => (
             <span key={id} className="inline-flex shrink-0 items-baseline gap-1.5 text-[0.9rem] text-ink-2">
@@ -187,7 +188,7 @@ function KitchenBoardScreen() {
               {PRODUCT_MAP[id]?.name ?? id}
             </span>
           ))}
-        </div>
+        </ScrollRow>
       </footer>
 
       {/* Completed today */}

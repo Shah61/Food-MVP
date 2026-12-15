@@ -24,3 +24,7 @@ export const useStaff = create<StaffState>()(
     { name: 'kitchen.auth.v1' },
   ),
 )
+
+// A dev-server hot update re-runs this file and would leave two copies of this saved store, each writing
+// over the other's save (the demo page lost chat messages this way). Reload the page instead.
+if (import.meta.hot) import.meta.hot.accept(() => window.location.reload())

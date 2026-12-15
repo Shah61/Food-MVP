@@ -53,7 +53,8 @@ const fmt = (n: number) => n.toLocaleString('en-US')
 
 /** Prototype meter: tokens and cost of the LLM call behind this reply. */
 /** Token and cost line under AI replies: for the developer only, never shown to guests unless switched on. */
-const SHOW_USAGE = import.meta.env.VITE_SHOW_AI_USAGE === 'true'
+/** The AI cost meter is a development tool: never in a production build. */
+const SHOW_USAGE = import.meta.env.DEV && import.meta.env.VITE_SHOW_AI_USAGE === 'true'
 
 function UsageLine({ u }: { u: TokenUsage }) {
   const title = [

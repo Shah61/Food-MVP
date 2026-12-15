@@ -12,6 +12,7 @@ import { useSettings, useT } from '@/store/settings'
 import { useUi } from '@/store/ui'
 import { addFromUi } from '../cartActions'
 import { HANDS_FREE } from '@/lib/mode'
+import { ScrollRow } from '@/components/ui/ScrollRow'
 
 type ProductsBlock = Extract<UIBlock, { type: 'products' }>
 
@@ -296,12 +297,12 @@ export function ProductsView({ block }: { block: ProductsBlock }) {
   return (
     <div className="-mx-4">
       {block.title && <BlockTitle className="px-4">{block.title}</BlockTitle>}
-      <div className="guest-product-carousel no-scrollbar flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 pt-0.5">
+      <ScrollRow className="guest-product-carousel no-scrollbar flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 pt-0.5">
         {ids.map((id) => (
           <ProductCard key={id} productId={id} preset={presetFor(block, id)} note={block.notes?.[id]} />
         ))}
         <div className="w-1 shrink-0" aria-hidden />
-      </div>
+      </ScrollRow>
     </div>
   )
 }

@@ -6,7 +6,7 @@ import { menuChips, say, stockList } from '@/ai/copy'
 import { soundsLikeFood } from '@/ai/mock/mockAgent'
 import { detectLanguage } from '@/ai/mock/language'
 import type { AgentContext, ChatMessage, ChoiceOption, OrderChange, ToolCall, UIBlock } from '@/ai/types'
-import type { Lang } from '@/data/types'
+import type { AppliedDeal, Lang, LineItem } from '@/data/types'
 import { RESTAURANT } from '@/data/menu'
 import { buzz, uid, sleep } from '@/lib/id'
 import { linesCount, moneyShort } from '@/lib/pricing'
@@ -66,6 +66,33 @@ export function etaMinutes(order: Order) {
   return RESTAURANT.baseEtaMinutes + Math.min(6, Math.floor(linesCount(order.lines) / 2))
 }
 
+/**
+ * The order just before the AI's latest change, so "undo" / "cancel that" puts it back exactly.
+ * Only offered right after that change: not after a reply that changed nothing (a question, a card),
+ * and not after the guest changed the order by hand.
+ */
+let lastChange: { before: { lines: LineItem[]; deals: AppliedDeal[] }; after: string } | null = null
+const cartKey = (lines: LineItem[], deals: AppliedDeal[]) => JSON.stringify([lines, deals])
+function rememberChange(before: { lines: LineItem[]; deals: AppliedDeal[] }) {
+  const { lines, deals } = useCart.getState()
+  lastChange = { before, after: cartKey(lines, deals) }
+}
+function undoSnapshot(): { lines: LineItem[]; deals: AppliedDeal[] } | undefined {
+  const { lines, deals } = useCart.getState()
+  return lastChange && lastChange.after === cartKey(lines, deals) ? lastChange.before : undefined
+}
+/** What changed between two versions of the order, as the change card shows it. */
+function diffLines(prev: LineItem[], next: LineItem[]): OrderChange[] {
+  const out: OrderChange[] = []
+  for (const l of prev) {
+    const n = next.find((x) => x.id === l.id)
+    if (!n) out.push({ kind: 'removed', line: l, qty: l.qty })
+    else if (JSON.stringify(n) !== JSON.stringify(l)) out.push({ kind: 'changed', before: l, line: n, qty: n.qty })
+  }
+  for (const n of next) if (!prev.some((l) => l.id === n.id)) out.push({ kind: 'added', line: n, qty: n.qty })
+  return out
+}
+
 function buildContext(): AgentContext {
   const { messages, table, sessionId } = useChat.getState()
   const cart = useCart.getState()
@@ -80,6 +107,7 @@ function buildContext(): AgentContext {
     history: messages,
     awaitingPayment: messages.some((m) => m.blocks.some((b) => b.type === 'review' && b.stage === 'pay' && !b.submittedOrderId)),
     pendingChoices: choices && !choices.selected ? choices.options : undefined,
+    undo: undoSnapshot(),
     now: Date.now(),
   }
 }
@@ -130,8 +158,16 @@ async function execute(calls: ToolCall[], l: Lang): Promise<{ blocks: UIBlock[];
         blocks.push({ type: 'combos', ...c.args })
         break
       case 'show_choices':
+      case 'ask_which':
         blocks.push({ type: 'choices', options: c.args.options })
         break
+      case 'undo_last_change': {
+        const snap = undoSnapshot()
+        if (!snap) break
+        changes.push(...diffLines(useCart.getState().lines, snap.lines))
+        useCart.setState({ lines: snap.lines, deals: snap.deals, version: useCart.getState().version + 1 })
+        break
+      }
       case 'ask_item': {
         // The AI chose to ask; buttons and prices come from menu data. Nothing missing: just add it.
         const q = itemQuestion(c.args, l)
@@ -206,7 +242,12 @@ async function execute(calls: ToolCall[], l: Lang): Promise<{ blocks: UIBlock[];
         else {
           const cart = useCart.getState()
           const fit = fitFor(c.args.dealId, cart.lines, cart.deals)
-          if (fit) blocks.push({ type: 'deal', dealId: fit.deal.id, lineIds: fit.lineIds, saving: fit.saving, state: 'offer' })
+          // Turned down earlier, now asked for in words ("ok la, take the deal"): they've seen the card, so apply it.
+          const declined = (cart.declinedDeals ?? []).some((k) => k === c.args.dealId || k.startsWith(`${c.args.dealId}@`))
+          if (fit && declined) {
+            cart.applyDeal({ dealId: fit.deal.id, lineIds: fit.lineIds })
+            blocks.push({ type: 'deal', dealId: fit.deal.id, lineIds: fit.lineIds, saving: fit.saving, state: 'accepted' })
+          } else if (fit) blocks.push({ type: 'deal', dealId: fit.deal.id, lineIds: fit.lineIds, saving: fit.saving, state: 'offer' })
         }
         break
       }
@@ -257,6 +298,7 @@ async function respondTo(text: string): Promise<void> {
     if (agent.name !== 'mock' && offTopicStreak() >= OFF_TOPIC_LIMIT && !soundsLikeFood(text, ctx)) {
       const l = detectLanguage(text, ctx.lang).lang
       await sleep(350)
+      lastChange = null
       push({ role: 'assistant', text: say(l, 'offTopic'), lang: l, blocks: [], suggestions: menuChips(l), offTopic: true })
       return
     }
@@ -275,7 +317,10 @@ async function respondTo(text: string): Promise<void> {
       return
     }
 
+    const before = { lines: useCart.getState().lines, deals: useCart.getState().deals }
     const { blocks, changes, notes } = await execute(reply.toolCalls, reply.lang)
+    if (changes.length) rememberChange(before)
+    else lastChange = null
     const wantsSubmit = reply.toolCalls.some((t) => t.name === 'submit_order') && useCart.getState().lines.length > 0
     if (wantsSubmit && HANDS_FREE) {
       // Confirmed after seeing the summary: payment step. Not seen yet: show the Yes/No summary first.
@@ -327,6 +372,7 @@ async function runChoice(messageId: string, optionId: string, echo = true): Prom
   useChat.setState({ thinking: true })
   await sleep(350)
   try {
+    const before = { lines: useCart.getState().lines, deals: useCart.getState().deals }
     const { blocks, changes, notes } = await execute(option.actions ?? [], l)
     if (option.next) {
       // Meal picked without side/drink: ask that next (it adds the meal), or add it if nothing's missing.
@@ -334,6 +380,8 @@ async function runChoice(messageId: string, optionId: string, echo = true): Prom
       if (q) blocks.push({ type: 'choices', ...q })
       else changes.push(useCart.getState().add(option.next))
     }
+    if (changes.length) rememberChange(before)
+    else lastChange = null
     // Taps skip the AI, so the deal safety net runs here: a checked cheaper deal gets its Yes / No card.
     if (HANDS_FREE && changes.length) {
       const cart = useCart.getState()
@@ -474,7 +522,7 @@ export const useChat = create<ChatState>()(
             }
           }
           const deals = activeDeals(cart.lines, cart.deals).fits.map((f) => ({ dealId: f.deal.id, name: DEAL_MAP[f.deal.id].name, saving: f.saving, lineIds: f.lineIds }))
-          const order = await orderService.submit({ table, sessionId, lines: cart.lines, note: cart.note, lang: l, payment, deals })
+          const order = await orderService.submit({ table, sessionId, lines: cart.lines, note: cart.note, lang: l, payment, deals, clientRef: cart.orderRef })
           set((s) => ({ lastStatuses: { ...s.lastStatuses, [order.id]: 'new' } }))
           useCart.getState().finishEdit()
           markReviewsSubmitted(order.id)
@@ -599,3 +647,7 @@ export function startOrderSync(): () => void {
   useChat.getState().syncOrders(orders, staffCalls)
   return useOrders.subscribe((s) => useChat.getState().syncOrders(s.orders, s.staffCalls))
 }
+
+// A dev-server hot update re-runs this file and would leave two copies of this saved store, each writing
+// over the other's save (the demo page lost chat messages this way). Reload the page instead.
+if (import.meta.hot) import.meta.hot.accept(() => window.location.reload())

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router'
 import { AnimatePresence, motion } from 'motion/react'
 import { Clapperboard, Play, Square, X } from 'lucide-react'
@@ -22,19 +22,22 @@ import { Dock } from './Dock'
 import { ReviewSheet } from './sheets/ReviewSheet'
 import { ItemSheet } from './sheets/ItemSheet'
 import { MenuSheet } from './sheets/MenuSheet'
-import { TestPanel } from '@/features/test/TestPanel'
+// The real-AI test runner exists only on a developer's computer (npm run dev): a production build
+// leaves it out completely, so no link or parameter on the live site can start test conversations.
+const TestPanel = import.meta.env.DEV ? lazy(() => import('@/features/test/TestPanel').then((m) => ({ default: m.TestPanel }))) : null
 import { HANDS_FREE } from '@/lib/mode'
 import { DesktopOrder } from './DesktopOrder'
 
 /** Kept on the window so a hot reload in development doesn't count as a new guest and wipe the chat. */
 const visit = window as Window & { __mcdVisitChecked?: boolean }
 
+/** A chat left alone this long belongs to an earlier guest at this table. */
+const STALE_MS = 3 * 60 * 60 * 1000
+
 /**
- * Is this a new guest? The session lives in this tab only: closing the tab or
- * scanning the QR again starts fresh, and so does another table. A reload or
- * back/forward keeps it.
- * (Browsers copy a tab's sessionStorage into tabs opened from it, so new tabs
- * would otherwise inherit the previous guest's chat.)
+ * Is this a new guest? The chat lives in this tab and is kept for this table: a reload, a phone browser
+ * reopening the tab, scanning the QR again or reloading the demo page all keep it. Another table, or a chat
+ * idle for hours, starts fresh; "Start over" always does.
  */
 function isNewVisit(tableId: string): boolean {
   const { table, messages } = useChat.getState()
@@ -44,8 +47,8 @@ function isNewVisit(tableId: string): boolean {
   if (!used) return false
   if (table !== tableId) return true
   if (!firstCheck) return false
-  const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
-  return nav?.type !== 'reload' && nav?.type !== 'back_forward'
+  const last = messages.at(-1)?.at ?? 0
+  return last > 0 && Date.now() - last > STALE_MS
 }
 
 /** Guests need the live menu (prices, stock) before they can order. */
@@ -98,7 +101,7 @@ function CustomerScreen() {
   })
   const embed = params.get('embed') === '1'
   const demo = params.get('demo') === '1'
-  const testSpec = HANDS_FREE ? params.get('test') : null
+  const testSpec = TestPanel && HANDS_FREE ? params.get('test') : null
   const lang = useSettings((s) => s.lang)
   const textSize = useSettings((s) => s.textSize)
   const hasMessages = useChat((s) => s.messages.length > 0)
@@ -122,7 +125,11 @@ function CustomerScreen() {
     <div className={cn('guest-app flex h-[var(--app-h,100dvh)] justify-center overflow-hidden bg-cream-2', !embed && 'guest-standalone')}>
       <div className="guest-shell relative flex h-full w-full max-w-[560px] flex-col bg-cream min-[600px]:border-x min-[600px]:border-line">
         {demo && !embed && <DemoScripts />}
-        {testSpec && <TestPanel spec={testSpec} />}
+        {TestPanel && testSpec && (
+          <Suspense fallback={null}>
+            <TestPanel spec={testSpec} />
+          </Suspense>
+        )}
         <Header />
         <div className="guest-workspace flex min-h-0 flex-1">
           <div className="guest-conversation flex min-w-0 flex-1 flex-col">

@@ -7,6 +7,7 @@ import { cn } from '@/lib/cn'
 import { useSettings, useT } from '@/store/settings'
 import { useUi } from '@/store/ui'
 import { CompactCard } from '../blocks/ProductCards'
+import { ScrollRow } from '@/components/ui/ScrollRow'
 
 export function MenuSheet() {
   const t = useT()
@@ -18,7 +19,7 @@ export function MenuSheet() {
   return (
     <Sheet open={open} onClose={close} closeLabel={t('close')} title={t('menu.title')} subtitle={t('menu.sub')} full>
       <div className="sticky top-0 z-10 border-b border-line bg-cream">
-        <div className="no-scrollbar flex gap-2 overflow-x-auto px-5 py-2.5" role="tablist">
+        <ScrollRow className="no-scrollbar flex gap-2 overflow-x-auto px-5 py-2.5" role="tablist">
           {CATEGORIES.map((c) => (
             <button
               key={c.id}
@@ -35,7 +36,7 @@ export function MenuSheet() {
               {c.label[lang]}
             </button>
           ))}
-        </div>
+        </ScrollRow>
       </div>
       <div className="guest-menu-grid grid grid-cols-2 gap-2.5 p-5">
         {productsIn(cat).map((p) => (

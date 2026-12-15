@@ -89,7 +89,7 @@ function ComboRow({ combo, label }: { combo: Extract<UIBlock, { type: 'combos' }
     <div className="flex items-center gap-3 rounded-[22px] border border-line bg-paper p-2.5 pr-3">
       <div ref={setEl} className="relative h-[4.2rem] w-[5.5rem] shrink-0">
         <FoodImage productId={combo.items[0].productId} className="absolute left-0 top-0 size-[4.2rem] rounded-full" imgClassName="p-1.5" />
-        <FoodImage productId={combo.items[1].productId} className="absolute -bottom-1 right-0 size-[2.9rem] rounded-full ring-4 ring-paper" imgClassName="p-1" />
+        {combo.items[1] && <FoodImage productId={combo.items[1].productId} className="absolute -bottom-1 right-0 size-[2.9rem] rounded-full ring-4 ring-paper" imgClassName="p-1" />}
       </div>
       <div className="min-w-0 flex-1">
         <p className="text-[0.95rem] font-semibold leading-snug">{combo.title}</p>

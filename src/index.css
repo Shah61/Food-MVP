@@ -168,6 +168,33 @@ html.page-scroll body {
   }
 }
 
+/* Arrows on sideways rows (ScrollRow): only for a mouse, where swiping isn't possible. */
+.row-arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  display: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  translate: 0 -50%;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--color-paper) 94%, transparent);
+  color: var(--color-ink);
+  box-shadow: 0 0 0 1px var(--color-line-2), 0 4px 14px -4px rgb(39 37 31 / 0.35);
+  cursor: pointer;
+  transition: transform 0.15s, background 0.15s;
+}
+.row-arrow:hover {
+  background: var(--color-paper);
+  transform: scale(1.06);
+}
+@media (hover: hover) and (pointer: fine) {
+  .row-arrow {
+    display: grid;
+  }
+}
+
 /* Food photography sits on a "plate": white photo backgrounds melt into it. */
 @utility food-img {
   mix-blend-mode: multiply;
