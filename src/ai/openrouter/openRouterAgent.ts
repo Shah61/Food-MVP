@@ -49,7 +49,7 @@ function normalise(name: string, rawArgs: unknown): ToolCall | null {
     case 'add_to_order':
     case 'ask_item': {
       if (typeof args.productId !== 'string' || !PRODUCT_MAP[args.productId]) return null
-      const quantity = Math.min(20, Math.max(1, Math.round(Number(args.quantity) || 1)))
+      const quantity = Math.min(50, Math.max(1, Math.round(Number(args.quantity) || 1)))
       return { name, args: { ...(args as object), productId: args.productId, quantity } }
     }
     case 'show_products': {
@@ -110,7 +110,7 @@ function normalise(name: string, rawArgs: unknown): ToolCall | null {
         const items = (Array.isArray(c.items) ? c.items : [])
           .map(obj)
           .filter((i) => typeof i.productId === 'string' && !!PRODUCT_MAP[i.productId])
-          .map((i) => ({ ...(i as object), productId: String(i.productId), quantity: Math.min(20, Math.max(1, Math.round(Number(i.quantity) || 1))) }))
+          .map((i) => ({ ...(i as object), productId: String(i.productId), quantity: Math.min(50, Math.max(1, Math.round(Number(i.quantity) || 1))) }))
         return items.length && typeof c.total === 'number' ? [{ id: uid('k_'), title: String(c.title ?? ''), items, total: c.total }] : []
       })
       return combos.length ? { name, args: { combos, title: typeof args.title === 'string' ? args.title : undefined } } : null
